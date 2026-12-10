@@ -36,7 +36,7 @@ A finance team that only writes SQL loads about 30 CSV files that land nightly i
 
 A) `COPY INTO main.fin.gl ... COPY_OPTIONS ('force' = 'true')`
 B) `COPY INTO main.fin.gl FROM '/Volumes/main/fin/landing/' FILEFORMAT = CSV FORMAT_OPTIONS ('header'='true')`
-C) `CREATE OR REPLACE TABLE main.fin.gl AS SELECT * FROM csv.`/Volumes/main/fin/landing/``
+C) `CREATE OR REPLACE TABLE main.fin.gl AS SELECT * FROM read_files('/Volumes/main/fin/landing/', format => 'csv')`
 D) `INSERT INTO main.fin.gl SELECT * FROM read_files('/Volumes/main/fin/landing/', format => 'csv')`
 
 **Correct Answer: B**
