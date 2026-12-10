@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Who it's for | Data engineers with ~**1 year** of hands-on experience building, optimizing, and maintaining production-grade data engineering solutions on Databricks |
-| Questions | **60 scored** multiple-choice (unscored items may be included; not identified; extra time built in) |
+| Questions | **60 scored** multiple-choice per the Oct 9, 2026 exam guide (the certification landing page has also stated 59 — check the live guide); unscored items may be included, not identified, extra time built in |
 | Time | **120 minutes** |
 | Format | Multiple choice (single best answer) |
 | Passing score | Not published in the current guide; aim for **80%+** on this repo's mocks |
