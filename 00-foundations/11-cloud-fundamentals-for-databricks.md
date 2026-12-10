@@ -2,6 +2,29 @@
 
 > **Appears in:** Foundation for [Associate](../certifications/data-engineer-associate/README.md) Section 1 (platform/compute, cost models), Section 7 (external tables/locations) and [Professional](../certifications/data-engineer-professional/README.md) Sections 2 (cloud storage, message buses) and 5 (cost).
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Cloud object storage** | Cheap, unlimited file storage in the cloud (Amazon S3 on AWS). | Where all your table data physically lives, in your own cloud account. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **External table** | A table whose files live at a path you control; dropping it keeps the files. | When data must stay in a specific location or be shared with other tools. |
+| **Storage credential** | A Unity Catalog object wrapping an AWS IAM role that can access S3. | Lets Databricks reach your storage without users ever seeing cloud keys. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Control plane** | The part of Databricks that runs in Databricks' own cloud account: web UI, job scheduler, notebooks storage, Unity Catalog service. | Manages and coordinates everything; your actual data is not processed here. |
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Compute plane** | Where the machines that process your data run — in your AWS account (classic) or Databricks' (serverless). | Separates processing (and data) from the management layer for security. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Kafka / Kinesis** | Message streaming services that carry real-time events. | Common streaming sources for Structured Streaming. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **Auto Loader** | Databricks' incremental file ingester (`cloudFiles` source): finds and loads only new files from cloud storage. | Ingesting landing-zone files reliably at any scale, with schema inference and evolution. |
+<!-- terms:end -->
+
 ## Definition
 
 Databricks runs **on top of a public cloud** — AWS, Microsoft Azure, or Google Cloud. The cloud
@@ -53,6 +76,62 @@ flowchart TB
    **storage credential** that wraps a cloud identity (an AWS IAM role, an Azure managed identity,
    or a GCP service account).
 4. Optionally, data is encrypted with **your own keys** (customer-managed keys).
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Classic workspace architecture — control plane vs compute plane
+
+![Databricks architecture on AWS: control plane and compute planes](https://docs.databricks.com/aws/en/assets/images/architecture-c2c83d23e2f7870f30137e97aaadea0b.png)
+
+*Source: [Databricks docs — getting-started/high-level-architecture](https://docs.databricks.com/aws/en/getting-started/high-level-architecture)*
+
+**How to read it, step by step**
+
+1. **Control plane** (Databricks' AWS account): web application, notebooks, job scheduler, cluster manager, Unity Catalog service.
+2. **Serverless compute plane** (also Databricks' account): machines Databricks runs for serverless jobs, pipelines and SQL.
+3. **Classic compute plane** (*your* AWS account/VPC): EC2 machines for clusters you configure.
+4. **Your storage**: workspace bucket and your data in S3, in your account.
+
+**What it means for you:** Management happens in Databricks' cloud; your data stays in yours and is processed either in your VPC (classic) or in Databricks' secure serverless plane.
+
+**Exam angle:** Associate §1.1: know what runs where — the control plane does not hold your table data.
+
+### Figure 2 — Storage credentials → external locations → cloud storage paths
+
+![Relationship between storage credentials, external locations, and cloud storage](https://docs.databricks.com/aws/en/assets/images/external-locations-overview-b859ea8737cef28752918431fd816730.png)
+
+*Source: [Databricks docs — connect/unity-catalog/cloud-storage](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/)*
+
+**How to read it, step by step**
+
+1. A **storage credential** wraps an AWS **IAM role** that is allowed to read/write certain S3 buckets.
+2. An **external location** = *one S3 path* + *one storage credential*. Several external locations can reuse the same credential.
+3. Users never see the IAM role; they are granted privileges on the external location (`READ FILES`, `WRITE FILES`, `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`).
+4. External tables and external volumes must live under a path covered by an external location.
+
+**What it means for you:** This two-object design separates *who can authenticate to AWS* (admins manage credentials) from *who can use which folder* (GRANTs on external locations).
+
+**Exam angle:** Associate §7 / Professional §6–7: to create an external table on `s3://bucket/path` you need an **external location** covering that path and `CREATE EXTERNAL TABLE` on it.
+
+### Figure 3 — Serverless workspace architecture
+
+![Databricks serverless workspace architecture](https://docs.databricks.com/aws/en/assets/images/serverless-workspaces-1634da84fc840966875dfee6e9f613e0.png)
+
+*Source: [Databricks docs — getting-started/high-level-architecture](https://docs.databricks.com/aws/en/getting-started/high-level-architecture)*
+
+**How to read it, step by step**
+
+1. Both the control plane and all compute run in Databricks' account.
+2. Default storage is managed by Databricks; you can still connect your own S3 through external locations.
+3. Networking to your own resources uses network connectivity configurations (NCCs) and private endpoints.
+
+**What it means for you:** A serverless workspace needs no AWS VPC, IAM or cluster setup from you — the fastest way to start, with Databricks managing compute security and patching.
+
+**Exam angle:** Associate §1.2: serverless = no infrastructure to manage, fast start-up, pay per use.
+<!-- visuals:end -->
 
 ## Key Concepts
 

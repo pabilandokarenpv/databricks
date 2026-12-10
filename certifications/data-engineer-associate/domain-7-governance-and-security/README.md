@@ -4,6 +4,28 @@
 grant exactly the right privileges at the right level, and restrict rows and columns by group —
 individually or centrally with ABAC?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **External table** | A table whose files live at a path you control; dropping it keeps the files. | When data must stay in a specific location or be shared with other tools. |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Managed table** | A table whose files Unity Catalog stores and manages; dropping it deletes the data. | Simplest option; gets predictive optimization and other automatic features. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Row filter / column mask** | Functions attached to a table that hide rows or mask column values depending on who is querying. | Fine-grained security (e.g. each region sees only its rows; only HR sees salaries). |
+| **External location** | A Unity Catalog object pairing a cloud storage path with a storage credential. | Controls who may read/write files or create tables at that path. |
+| **Predictive optimization** | Databricks automatically running OPTIMIZE, VACUUM and statistics collection on Unity Catalog managed tables. | No maintenance jobs to schedule; tables stay fast and cheap. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **ETL / ELT** | Extract, Transform, Load — get data, clean/reshape it, store it (ELT = load first, transform inside the platform). | Turning raw data into usable tables. |
+| **Metastore** | The top-level Unity Catalog container for one region; holds catalogs. | Workspaces in a region attach to it so they share the same governed data. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+<!-- terms:end -->
+
 ## Why this section is shaped the way it is
 
 Every table on Databricks is governed by Unity Catalog. The exam focuses on four concrete skills
@@ -25,6 +47,78 @@ Reference docs: [`object-model-and-securables.md`](../../../01-databricks-fundam
 [`privileges-and-access-control.md`](../../../01-databricks-fundamentals/unity-catalog/privileges-and-access-control.md) ·
 [`row-filters-column-masks-and-abac.md`](../../../01-databricks-fundamentals/unity-catalog/row-filters-column-masks-and-abac.md) ·
 foundation [`09-data-quality-governance-security.md`](../../../00-foundations/09-data-quality-governance-security.md)
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Unity Catalog object model
+
+![Unity Catalog object model diagram](https://docs.databricks.com/aws/en/assets/images/object-hierarchy-5ba1e04cccbedd84cddd2e051aa54021.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog](https://docs.databricks.com/aws/en/data-governance/unity-catalog/)*
+
+**How to read it, step by step**
+
+1. **Metastore** at the top (one per region) — the root container.
+2. **Catalogs** → **schemas** → data and AI objects: **tables, views, volumes, functions, models**. Names are `catalog.schema.object`.
+3. Beside the hierarchy: **storage credentials**, **external locations**, **connections** (for federation), **shares/recipients** (for OpenSharing) — objects that govern access *to* things outside.
+4. Privileges granted on a parent are **inherited** by everything below it.
+
+**What it means for you:** One hierarchy covers files, tables, ML models and functions, so a single `GRANT` model secures all of them.
+
+**Exam angle:** Associate §7: to read `c.s.t` a user needs **USE CATALOG** on `c`, **USE SCHEMA** on `c.s` and **SELECT** on `t`.
+
+### Figure 2 — Storage credentials → external locations → cloud storage paths
+
+![Relationship between storage credentials, external locations, and cloud storage](https://docs.databricks.com/aws/en/assets/images/external-locations-overview-b859ea8737cef28752918431fd816730.png)
+
+*Source: [Databricks docs — connect/unity-catalog/cloud-storage](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/)*
+
+**How to read it, step by step**
+
+1. A **storage credential** wraps an AWS **IAM role** that is allowed to read/write certain S3 buckets.
+2. An **external location** = *one S3 path* + *one storage credential*. Several external locations can reuse the same credential.
+3. Users never see the IAM role; they are granted privileges on the external location (`READ FILES`, `WRITE FILES`, `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`).
+4. External tables and external volumes must live under a path covered by an external location.
+
+**What it means for you:** This two-object design separates *who can authenticate to AWS* (admins manage credentials) from *who can use which folder* (GRANTs on external locations).
+
+**Exam angle:** Associate §7 / Professional §6–7: to create an external table on `s3://bucket/path` you need an **external location** covering that path and `CREATE EXTERNAL TABLE` on it.
+
+### Figure 3 — Unity Catalog lineage graph — overview
+
+![Lineage overview](https://docs.databricks.com/aws/en/assets/images/uc-lineage-overview-96ca9004e65531e65b9dfdb4f30473d6.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Open a table in **Catalog Explorer → Lineage → See lineage graph**.
+2. **Nodes** are tables, views, ML model versions, external assets and file paths; **edges** show data flowing from upstream (left) to downstream (right).
+3. Expand a node with **+** to walk further up or down the chain.
+
+**What it means for you:** Lineage is captured **automatically** from queries run on Unity Catalog — no annotations needed. It answers "what breaks if I change this table?" and "where did this number come from?"
+
+**Exam angle:** Associate §7 / Professional §7: lineage is automatic for Unity Catalog workloads, down to **column level**; queryable through `system.access.table_lineage` / `column_lineage`.
+
+### Figure 4 — Reference flow — sharing with third-party tools (OpenSharing open protocol)
+
+![Enterprise data sharing reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-3p-sharing-8de9563e6906406c04b83341104fd90f.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#share-data-with-3rd-party-tools](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#share-data-with-3rd-party-tools)*
+
+**How to read it, step by step**
+
+1. The **provider** creates a **share** in Unity Catalog containing tables/views.
+2. A **recipient** outside Databricks gets a credential file/token (open sharing).
+3. Their tool (pandas, Spark, Power BI, Tableau…) reads the data **directly from the provider's object storage** through the OpenSharing server — no copy, no export.
+
+**What it means for you:** Sharing without copying means the consumer always sees current data and the provider keeps control (revoke the recipient → access ends).
+
+**Exam angle:** Associate §7 / Professional §6–7: share with a partner *not* on Databricks → **open sharing** (token). Delta Sharing was renamed **OpenSharing**.
+<!-- visuals:end -->
 
 ## 7.1 — Managed vs external tables
 

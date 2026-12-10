@@ -4,6 +4,29 @@
 dependencies, retries and conditional branches/loops, and the right trigger (time-based or
 data-driven)?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Lakeflow Jobs** | Databricks' orchestrator (formerly Workflows): runs tasks on a schedule or trigger, in dependency order, with retries and alerts. | Automating production pipelines. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **DAG** | Directed acyclic graph — boxes connected by one-way arrows with no loops. | Represents task dependencies in jobs, pipelines and Spark plans. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Idempotent** | Safe to run more than once with the same result (no duplicates). | Retries and re-runs don't corrupt data. |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+| **External location** | A Unity Catalog object pairing a cloud storage path with a storage credential. | Controls who may read/write files or create tables at that path. |
+<!-- terms:end -->
+
 ## Why this section is shaped the way it is
 
 A correct transformation that runs at the wrong time, in the wrong order, or not at all after a
@@ -24,6 +47,65 @@ conditions, retries, If/else and For each tasks, and the trigger types — espec
 Reference doc: [`lakeflow-jobs.md`](../../../01-databricks-fundamentals/orchestration/lakeflow-jobs.md)
 (+ [`databricks-sql.md`](../../../01-databricks-fundamentals/platform/databricks-sql.md) for SQL/dashboard tasks,
 [`lakeflow-declarative-pipelines.md`](../../../01-databricks-fundamentals/pipelines/lakeflow-declarative-pipelines.md) for pipeline tasks).
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Task dependencies — a four-task example job
+
+![Task dependencies example diagram](https://docs.databricks.com/aws/en/assets/images/task-dependencies-diagram-7330f125a5f294e862dd5223baed4453.png)
+
+*Source: [Databricks docs — jobs/run-if](https://docs.databricks.com/aws/en/jobs/run-if)*
+
+**How to read it, step by step**
+
+1. **Task 1** is the root; **Tasks 2 and 3** depend on it and can run in parallel.
+2. **Task 4** depends on both 2 and 3.
+3. Each dependent task has a **Run if** condition deciding whether it runs given its parents' outcomes.
+4. Tasks without a dependency between them (2 and 3) start at the same time if compute allows — that is free parallelism.
+5. A task can depend on several parents; it waits for all of them to finish before its Run-if condition is evaluated.
+
+**What it means for you:** Jobs are DAGs (directed acyclic graphs — arrows only point forward, no loops): dependencies define both the **order** and the **parallelism** of a run. Designing the graph well shortens total run time.
+
+**Exam angle:** Associate §4: run-if options — **All succeeded** (default), **At least one succeeded**, **None failed**, **All done**, **At least one failed**, **All failed**.
+
+### Figure 2 — Graph view — a run's task DAG
+
+![Jobs graph view](https://docs.databricks.com/aws/en/assets/images/jobs-graph-view-b5531192581a05630243feaa9c52178b.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Tasks as boxes with arrows for dependencies, coloured by status.
+2. Click a failed task to see its error and output; use **Repair run** to rerun only failed tasks and their dependents.
+3. Hover a task to see its duration and compute; click it to open output, logs and the Spark UI/query profile.
+4. After fixing the cause, **Repair run** lets you choose which failed tasks to rerun; their downstream tasks rerun too, successful tasks keep their results.
+
+**What it means for you:** Repair saves time and money — successful tasks are not rerun, and the repaired run keeps the same run ID with a new attempt number.
+
+**Exam angle:** Associate §4: **Repair run** reruns failed + downstream tasks only.
+
+### Figure 3 — Matrix view — one job's history, task by task
+
+![Jobs matrix view](https://docs.databricks.com/aws/en/assets/images/jobs-matrix-view-65c38b6a00bc5962ad2ed9548bb9458a.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Columns = runs (newest on the left), rows = the job total plus each task.
+2. Bar colour = status, bar height = duration.
+3. Hover a cell to see that task's start time, duration and status for that run.
+4. A task that is red in a few columns but green in others is **flaky** — look for timeouts, external dependencies or race conditions.
+5. A bar growing taller run after run shows a task slowly degrading (growing data, missing OPTIMIZE).
+
+**What it means for you:** The matrix shows *which task* fails intermittently or is getting slower over time — patterns you can't see by opening one run at a time.
+
+**Exam angle:** Associate §4/§6: diagnose flaky tasks; then repair run.
+<!-- visuals:end -->
 
 ## 4.1 — Control flow: retries, conditional tasks (branching, looping)
 

@@ -7,6 +7,29 @@ built to **understand data engineering and the Databricks Data Intelligence Plat
 Written for technical and non-technical readers: every topic starts with a plain-English definition
 and analogy before going deep into architecture, explained diagrams, code, and exam-level detail.
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Lakehouse** | Data-lake storage + warehouse reliability (via Delta Lake) + one governance layer (Unity Catalog). | One copy of data serving BI, data engineering and AI together. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **AUTO CDC / APPLY CHANGES** | Pipeline API that applies a CDC feed to a target table in the correct order (`SEQUENCE BY`). | Builds SCD Type 1 or Type 2 tables without hand-written MERGE logic. |
+| **Lakeflow Jobs** | Databricks' orchestrator (formerly Workflows): runs tasks on a schedule or trigger, in dependency order, with retries and alerts. | Automating production pipelines. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Git folder** | A workspace folder linked to a Git repository (formerly Repos). | Version control, branches and pull requests for notebooks and code. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **OpenSharing (Delta Sharing)** | An open protocol for sharing live tables with other organizations without copying them. | Partners read current data directly; you can revoke access any time. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Parquet** | A columnar file format (stores data column by column, compressed). | Fast analytics — queries read only the columns they need. Delta tables are made of Parquet files. |
+| **Lakeflow Connect** | Managed connectors that ingest from SaaS apps (Salesforce, Workday…) and databases (SQL Server, Postgres…). | No-code/low-code ingestion with incremental loads handled for you. |
+<!-- terms:end -->
+
 ## 🎯 Goals
 
 1. Teach the **general data-engineering foundations** first (storage formats, lakehouse, modeling,
@@ -18,6 +41,34 @@ and analogy before going deep into architecture, explained diagrams, code, and e
    images — and **explain every diagram**.
 5. Provide **hands-on labs** on the free **Databricks Free Edition** and **630 practice questions**
    with every option explained.
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — The whole platform on one page — Data Intelligence Platform reference architecture (AWS)
+
+![Databricks Data Intelligence Platform reference architecture on AWS: sources, ingest, transform, query/process, serve, analyse, integrate](diagrams/assets/databricks-reference-architecture-aws.png)
+
+*Source: [Databricks docs — Reference architecture (AWS)](https://docs.databricks.com/aws/en/lakehouse-architecture/reference). Local copy in this repo: [`diagrams/assets/databricks-reference-architecture-aws.png`](diagrams/assets/databricks-reference-architecture-aws.png); official image: [link](https://docs.databricks.com/aws/en/assets/images/ref-arch-overview-aws-ac9ab19c5534d2f74eea7e38734be4cb.png).*
+
+**How to read it, step by step**
+
+1. **Read the grey header strip left → right.** It is the life of data: **Sources → Ingest → Transform → Query/Process → Serve → Analyse**, plus an **Integrate** column on the far right for things outside Databricks (identity provider, enterprise catalog, AI services, external orchestrator). Every box sits under the stage it serves.
+2. **Left edge — Sources.** Files/logs (semi-structured), sensors and IoT (unstructured), RDBMS/data warehouses (structured), business apps (SaaS such as Salesforce/Workday), and media. The three left-side labels tell you *how* data arrives: **ETL** (copied in), **Federation** (queried where it lives — AWS Glue, Amazon Redshift) and **Sharing** (Marketplace listings and data shares received from others).
+3. **The big dark box is the Data Intelligence Platform** (green-outlined boxes = Databricks products; grey/outlined = third-party or AWS). Top band: **Orchestration, CI/CD, MLOps and DataOps** — Lakeflow Jobs, MLflow, Asset Bundles (now *Declarative Automation Bundles*), SDKs, Terraform provider. This is the "how work is scheduled and deployed" layer (Associate §4–5, Professional §8).
+4. **Batch and Streaming ingest** sits inside the platform: **Lakeflow Connect** (managed connectors for SaaS apps and databases) and **Auto Loader** (incremental file ingestion from cloud storage). Just below, *outside* the platform, are AWS-native ingest tools (Amazon AppFlow, AWS DMS, AWS IoT Core, Amazon Kinesis) that land data in S3 or a stream for Databricks to pick up.
+5. **Middle row — processing engines.** *Data Engineering and Processing* = **Pipelines** (Lakeflow Spark Declarative Pipelines) and **Spark / Photon**. *Data Warehousing* = **Databricks SQL**, **AI Functions** (call LLMs from SQL), and connectors/APIs. *Data Science/AI* (Mosaic AI) = feature engineering, traditional ML, Agent Bricks, vector search, model serving, AI Gateway.
+6. **Data Intelligence** row: the AI **Assistant**, **Predictive Optimization** (Databricks automatically runs OPTIMIZE/VACUUM/ANALYZE on Unity Catalog managed tables) and **Predictive I/O** (smarter reads/writes in Photon). **Operational DB = Lakebase** (managed Postgres for apps). **Applications = Databricks Apps**.
+7. **Governance band — Unity Catalog** stretches under everything: Federation, Access Control, Catalog and Lineage, Data and AI Assets, Business Semantics (metric views), Quality Monitoring. Because it is *under* every engine, one set of permissions and one lineage graph applies whether you use SQL, Python, pipelines or ML.
+8. **Data Management** at the bottom: data is stored as **Delta Lake** (or **Iceberg**) tables organized as **bronze → silver → gold** (medallion), physically in **Amazon S3** (the *Storage* label). **Collaboration** = Delta Sharing (now **OpenSharing**), Marketplace, Clean Rooms.
+9. **Right side — Serve/Analyse.** AI/BI **Dashboards** and **Genie** (ask questions in natural language) inside Databricks; outside it, operational DBs (Amazon RDS, DynamoDB), BI tools (Amazon QuickSight), business/AI apps, and **sharing partners** (a data consumer receiving an OpenSharing share — the little sharing icon on the arrow).
+
+**What it means for you:** Databricks is not one tool — it is a stack where **every workload (ETL, streaming, SQL, BI, ML, apps) reads and writes the same open-format tables in your own S3**, governed by **one** catalog (Unity Catalog). That is the meaning of *lakehouse*: no copy of the data into a separate warehouse, no separate permission system per tool. When the exam asks which product fits a need, find the need's column in this picture and pick the Databricks box in it.
+
+**Exam angle:** Associate §1.1 (core components, Delta Lake, Unity Catalog) and nearly every "which tool" question: Lakeflow Connect = SaaS/DB connectors; Auto Loader = files in cloud storage; Pipelines = declarative ETL; Jobs = orchestration; DABs = CI/CD; Unity Catalog = governance; OpenSharing = sharing across orgs; Federation = query external systems without copying.
+<!-- visuals:end -->
 
 ## 🏆 Target Certifications
 
@@ -88,8 +139,13 @@ checklist.
 
 - **343 Mermaid diagrams** across the repo (architecture, decision trees, sequence flows, ER/star
   schemas, exam weights) — every one parsed with the official Mermaid library, every one explained.
-- **Official images** from Databricks and Apache Spark docs (architecture, Unity Catalog object model,
-  medallion, Jobs UI, Spark cluster, Structured Streaming model, watermarks) — credited and explained.
+- **87 official images** from the Databricks, Apache Spark and Apache Parquet docs — the Data Intelligence
+  Platform reference architecture, Lakeflow Connect/batch/streaming reference flows, Unity Catalog object
+  model, lineage graphs, Jobs UI views, pipeline expectations, query profile, Spark UI, Structured
+  Streaming model and watermarks, privacy-deletion blueprints and more. **Every file** has relevant ones,
+  each followed by a step-by-step walkthrough, what it means, and the exam angle.
+- **Plain-English word box** at the top of every file: each technical term on that page (compute,
+  cluster, DBU, driver, checkpoint, shuffle…) explained as *what it is* and *what it's for*.
   See [`diagrams/README.md`](diagrams/README.md).
 
 ## 🧪 Hands-on: Databricks Free Edition
@@ -124,11 +180,13 @@ exam, checks counts per section, and rejects duplicate scenarios.
 | `COMPLETE-STUDY-GUIDE.md` per cert (single-file, generated) | ✅ Complete |
 | Practice questions: 630 (domain sets, 4 timed mocks, 6 study banks) | ✅ Complete |
 | Glossary (45 topic docs + 90+ terms, renamed-products table) | ✅ Complete |
+| Official images in every file (87, each with walkthrough) + plain-English term boxes | ✅ Complete |
 | `STUDY-PLAN.md`, `RESOURCES.md` | ✅ Complete |
 
 Keep it living: when Databricks renames a feature or updates an outline, edit the one canonical doc in
-`01-databricks-fundamentals/`, then run `python3 cache_gen/gen_docs.py` (glossary + study guides) and
-`python3 cache_gen/gen_exams.py` (questions).
+`01-databricks-fundamentals/`, then run `python3 cache_gen/gen_exams.py` (questions), `python3 cache_gen/inject_visuals.py`
+(images + plain-English boxes), `python3 cache_gen/gen_docs.py` (glossary + study guides), and
+`inject_visuals.py` once more.
 
 ## 📚 Start here
 

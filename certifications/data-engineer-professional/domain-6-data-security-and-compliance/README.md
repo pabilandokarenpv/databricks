@@ -4,6 +4,29 @@
 de-identify personal data with the right technique, build pipelines that detect and mask PII in
 batch and streaming, and physically purge data to meet retention and erasure rules?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **External location** | A Unity Catalog object pairing a cloud storage path with a storage credential. | Controls who may read/write files or create tables at that path. |
+| **Repair run** | Re-running only the failed tasks of a job run (and their dependents). | Recover quickly without redoing successful work. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+<!-- terms:end -->
+
 ## Why this section is shaped the way it is
 
 Privacy law turns into engineering requirements: who can see what, what form identifiers take, and
@@ -26,6 +49,62 @@ Docs: [`privileges-and-access-control.md`](../../../01-databricks-fundamentals/u
 [`data-privacy-pii-and-compliance.md`](../../../01-databricks-fundamentals/security/data-privacy-pii-and-compliance.md) ·
 [`table-layout-and-optimization.md`](../../../01-databricks-fundamentals/delta-lake/table-layout-and-optimization.md) ·
 foundation [`09-data-quality-governance-security.md`](../../../00-foundations/09-data-quality-governance-security.md)
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Blueprint — deleting a person's records across bronze/silver/gold
+
+![How to delete records across a medallion architecture](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-blueprint-a8da55507f99ccdab28552fc3f6ed641.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. **Find:** identify every table containing the user's data (use lineage and tags such as `pii`).
+2. **Delete at the source layer** (`DELETE FROM bronze WHERE user_id = …`).
+3. **Propagate:** downstream tables must also lose the rows — materialized views recompute; streaming tables need special handling.
+4. **Purge physically:** Delta deletes are logical until **VACUUM** removes the old data files (and deletion vectors are purged with `REORG … APPLY (PURGE)`).
+
+**What it means for you:** A right-to-be-forgotten request is only complete when the bytes are gone from storage — not merely hidden from the latest version via time travel.
+
+**Exam angle:** Professional §6: DELETE + **VACUUM** (respect retention) to physically remove data; consider shorter retention for PII tables.
+
+### Figure 2 — How a Databricks Clean Room works
+
+![Clean rooms simple architecture and flow, with output tables](https://docs.databricks.com/aws/en/assets/images/clean-rooms-flow-output-e68cf079658e82c4fee80501d998a4ce.png)
+
+*Source: [Databricks docs — clean-rooms](https://docs.databricks.com/aws/en/clean-rooms/)*
+
+**How to read it, step by step**
+
+1. Two (or more) **collaborators** each add their own data assets to a shared **clean room** — neither sees the other's raw rows.
+2. Approved **notebooks** run inside the clean room on serverless compute against the combined data.
+3. Results are written to **output tables** that are shared back only to the designated collaborator.
+
+**What it means for you:** Clean rooms answer *"we want to join our customer lists to measure overlap, but neither side may see the other's data"* — privacy-safe collaboration built on OpenSharing.
+
+**Exam angle:** Associate §7 / Professional §6: privacy-preserving joint analysis → **Clean Rooms**; plain read-only distribution → **OpenSharing**.
+
+### Figure 3 — Storage credentials → external locations → cloud storage paths
+
+![Relationship between storage credentials, external locations, and cloud storage](https://docs.databricks.com/aws/en/assets/images/external-locations-overview-b859ea8737cef28752918431fd816730.png)
+
+*Source: [Databricks docs — connect/unity-catalog/cloud-storage](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/)*
+
+**How to read it, step by step**
+
+1. A **storage credential** wraps an AWS **IAM role** that is allowed to read/write certain S3 buckets.
+2. An **external location** = *one S3 path* + *one storage credential*. Several external locations can reuse the same credential.
+3. Users never see the IAM role; they are granted privileges on the external location (`READ FILES`, `WRITE FILES`, `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`).
+4. External tables and external volumes must live under a path covered by an external location.
+
+**What it means for you:** This two-object design separates *who can authenticate to AWS* (admins manage credentials) from *who can use which folder* (GRANTs on external locations).
+
+**Exam angle:** Associate §7 / Professional §6–7: to create an external table on `s3://bucket/path` you need an **external location** covering that path and `CREATE EXTERNAL TABLE` on it.
+<!-- visuals:end -->
 
 ## 6.1 — Least-privilege ACLs (UC objects & workspace resources)
 

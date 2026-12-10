@@ -23,6 +23,29 @@
 # Part 0 — Exam overview
 
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Repair run** | Re-running only the failed tasks of a job run (and their dependents). | Recover quickly without redoing successful work. |
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Auto Loader** | Databricks' incremental file ingester (`cloudFiles` source): finds and loads only new files from cloud storage. | Ingesting landing-zone files reliably at any scale, with schema inference and evolution. |
+| **ETL / ELT** | Extract, Transform, Load — get data, clean/reshape it, store it (ELT = load first, transform inside the platform). | Turning raw data into usable tables. |
+| **Lakeflow Jobs** | Databricks' orchestrator (formerly Workflows): runs tasks on a schedule or trigger, in dependency order, with retries and alerts. | Automating production pipelines. |
+<!-- terms:end -->
+
 ### Exam Overview
 
 | | |
@@ -64,6 +87,68 @@ flowchart LR
     C5["privacy law"] --> A5["hash/token/generalize · DELETE→PURGE→VACUUM"]
     C6["operability"] --> A6["event logs · alerts · repair runs · bundles · tests"]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — The whole platform on one page — Data Intelligence Platform reference architecture (AWS)
+
+![Databricks Data Intelligence Platform reference architecture on AWS: sources, ingest, transform, query/process, serve, analyse, integrate](../../diagrams/assets/databricks-reference-architecture-aws.png)
+
+*Source: [Databricks docs — Reference architecture (AWS)](https://docs.databricks.com/aws/en/lakehouse-architecture/reference). Local copy in this repo: [`diagrams/assets/databricks-reference-architecture-aws.png`](../../diagrams/assets/databricks-reference-architecture-aws.png); official image: [link](https://docs.databricks.com/aws/en/assets/images/ref-arch-overview-aws-ac9ab19c5534d2f74eea7e38734be4cb.png).*
+
+**How to read it, step by step**
+
+1. **Read the grey header strip left → right.** It is the life of data: **Sources → Ingest → Transform → Query/Process → Serve → Analyse**, plus an **Integrate** column on the far right for things outside Databricks (identity provider, enterprise catalog, AI services, external orchestrator). Every box sits under the stage it serves.
+2. **Left edge — Sources.** Files/logs (semi-structured), sensors and IoT (unstructured), RDBMS/data warehouses (structured), business apps (SaaS such as Salesforce/Workday), and media. The three left-side labels tell you *how* data arrives: **ETL** (copied in), **Federation** (queried where it lives — AWS Glue, Amazon Redshift) and **Sharing** (Marketplace listings and data shares received from others).
+3. **The big dark box is the Data Intelligence Platform** (green-outlined boxes = Databricks products; grey/outlined = third-party or AWS). Top band: **Orchestration, CI/CD, MLOps and DataOps** — Lakeflow Jobs, MLflow, Asset Bundles (now *Declarative Automation Bundles*), SDKs, Terraform provider. This is the "how work is scheduled and deployed" layer (Associate §4–5, Professional §8).
+4. **Batch and Streaming ingest** sits inside the platform: **Lakeflow Connect** (managed connectors for SaaS apps and databases) and **Auto Loader** (incremental file ingestion from cloud storage). Just below, *outside* the platform, are AWS-native ingest tools (Amazon AppFlow, AWS DMS, AWS IoT Core, Amazon Kinesis) that land data in S3 or a stream for Databricks to pick up.
+5. **Middle row — processing engines.** *Data Engineering and Processing* = **Pipelines** (Lakeflow Spark Declarative Pipelines) and **Spark / Photon**. *Data Warehousing* = **Databricks SQL**, **AI Functions** (call LLMs from SQL), and connectors/APIs. *Data Science/AI* (Mosaic AI) = feature engineering, traditional ML, Agent Bricks, vector search, model serving, AI Gateway.
+6. **Data Intelligence** row: the AI **Assistant**, **Predictive Optimization** (Databricks automatically runs OPTIMIZE/VACUUM/ANALYZE on Unity Catalog managed tables) and **Predictive I/O** (smarter reads/writes in Photon). **Operational DB = Lakebase** (managed Postgres for apps). **Applications = Databricks Apps**.
+7. **Governance band — Unity Catalog** stretches under everything: Federation, Access Control, Catalog and Lineage, Data and AI Assets, Business Semantics (metric views), Quality Monitoring. Because it is *under* every engine, one set of permissions and one lineage graph applies whether you use SQL, Python, pipelines or ML.
+8. **Data Management** at the bottom: data is stored as **Delta Lake** (or **Iceberg**) tables organized as **bronze → silver → gold** (medallion), physically in **Amazon S3** (the *Storage* label). **Collaboration** = Delta Sharing (now **OpenSharing**), Marketplace, Clean Rooms.
+9. **Right side — Serve/Analyse.** AI/BI **Dashboards** and **Genie** (ask questions in natural language) inside Databricks; outside it, operational DBs (Amazon RDS, DynamoDB), BI tools (Amazon QuickSight), business/AI apps, and **sharing partners** (a data consumer receiving an OpenSharing share — the little sharing icon on the arrow).
+
+**What it means for you:** Databricks is not one tool — it is a stack where **every workload (ETL, streaming, SQL, BI, ML, apps) reads and writes the same open-format tables in your own S3**, governed by **one** catalog (Unity Catalog). That is the meaning of *lakehouse*: no copy of the data into a separate warehouse, no separate permission system per tool. When the exam asks which product fits a need, find the need's column in this picture and pick the Databricks box in it.
+
+**Exam angle:** Associate §1.1 (core components, Delta Lake, Unity Catalog) and nearly every "which tool" question: Lakeflow Connect = SaaS/DB connectors; Auto Loader = files in cloud storage; Pipelines = declarative ETL; Jobs = orchestration; DABs = CI/CD; Unity Catalog = governance; OpenSharing = sharing across orgs; Federation = query external systems without copying.
+
+#### Figure 2 — Reference flow — streaming and change data capture (CDC)
+
+![Spark Structured Streaming architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-streaming-cdc-05188366dc97a320f5318faacfaf0b1c.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#streaming-and-change-data-capture-cdc](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#streaming-and-change-data-capture-cdc)*
+
+**How to read it, step by step**
+
+1. **Left: message queues/streams** — Apache Kafka (or Amazon MSK) and Amazon Kinesis carry events (clicks, IoT readings) and database change events (CDC).
+2. **Structured Streaming** (the streaming engine inside Spark, used by both notebooks and Lakeflow pipelines) reads the stream continuously or in micro-batches.
+3. **CDC data** flows into **AUTO CDC** (formerly APPLY CHANGES) in a pipeline, which applies inserts/updates/deletes in the right order to a target table (SCD type 1 or 2).
+4. **Delta tables in Unity Catalog** are the sink; they are immediately queryable by SQL/BI and can themselves be read as a stream by the next layer.
+
+**What it means for you:** Streaming on Databricks is "the same tables, updated continuously". A Delta table can be both a streaming *sink* and a streaming *source*, which is how bronze → silver → gold stays incremental.
+
+**Exam angle:** Professional §2–3: Kafka/Kinesis → Structured Streaming; ordered upserts from a change feed → AUTO CDC (`SEQUENCE BY`), SCD Type 2 → `STORED AS SCD TYPE 2`.
+
+#### Figure 3 — Reference flow — machine learning and AI (traditional)
+
+![Machine learning and AI reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-ai-8da92b8e6ce0f7e3f1cb2c0b18b66be2.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#machine-learning-and-ai-traditional](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#machine-learning-and-ai-traditional)*
+
+**How to read it, step by step**
+
+1. **Input:** the same curated (silver/gold) Delta tables data engineers produce.
+2. **Feature engineering / Feature Store** turns columns into reusable model inputs (features) registered in Unity Catalog.
+3. **Training** with ML libraries or **AutoML**; experiments tracked with **MLflow**; models registered in the **Unity Catalog model registry**.
+4. **Serving:** batch scoring in jobs, or real-time **Model Serving** endpoints.
+
+**What it means for you:** As a data engineer you are the *supplier* for this path: if your gold tables are late, wrong or ungoverned, every model built on them is too. Lineage in Unity Catalog connects your tables to the models that consume them.
+
+**Exam angle:** Out of scope for deep ML questions, but useful context for §1 "what is the Data Intelligence Platform" and for lineage questions (models appear as lineage nodes).
+<!-- visuals:end -->
 
 ### Sections & Weights
 
@@ -224,6 +309,29 @@ Streaming vs declarative pipelines, compute settings, testing, and stateful stre
 In plain terms: **"Can you write, package, test, schedule, and run production pipelines that stay
 correct under failures, late data, and changing requirements?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Lakeflow Jobs** | Databricks' orchestrator (formerly Workflows): runs tasks on a schedule or trigger, in dependency order, with retries and alerts. | Automating production pipelines. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **AUTO CDC / APPLY CHANGES** | Pipeline API that applies a CDC feed to a target table in the correct order (`SEQUENCE BY`). | Builds SCD Type 1 or Type 2 tables without hand-written MERGE logic. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **SCD Type 1 / Type 2** | Slowly changing dimension: Type 1 overwrites old values; Type 2 keeps history with start/end dates per version. | Type 1 for "current state"; Type 2 when you must know what a value was at a past time. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **State / stateful** | Information a stream must remember between batches (running counts, open windows, dedup keys). | Enables aggregations and joins on streams; must be bounded with watermarks. |
+| **Idempotent** | Safe to run more than once with the same result (no duplicates). | Retries and re-runs don't corrupt data. |
+| **Watermark** | A moving cut-off (latest event time minus a delay) after which late data is ignored. | Bounds the memory streaming aggregations and joins need. |
+| **Checkpoint** | A folder where a stream records which data it has processed and its state. | Lets a stream restart exactly where it stopped, without duplicates or gaps. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 Professional engineers are judged on what happens on day 300, not day 1: a restart after a crash,
@@ -243,6 +351,61 @@ non-idempotent task → duplicate side effects).
 - **Checkpoint** = a bookmark plus the notes you need to resume reading.
 - **AUTO CDC `SEQUENCE BY`** = sorting the shuffled transcript pages by line number before reading.
 - **Repairable job with For Each** = a relay where only the runner who tripped re-runs their leg.
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Spark UI — physical plan with per-operator metrics
+
+![Spark UI SQL plan visualization](https://spark.apache.org/docs/latest/img/webui-sql-dag.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Boxes are operators (Scan, Filter, Exchange = shuffle, SortMergeJoin/BroadcastHashJoin, HashAggregate).
+2. Each box shows rows output, time, data size, spill.
+3. **Exchange** nodes are shuffles; **BroadcastExchange** means a small table was sent to every executor.
+
+**What it means for you:** Read bottom-up: where do row counts explode (bad join) or stay high after a filter (no pruning)?
+
+**Exam angle:** Professional §5: identify join strategy and pushed-down filters from the plan (`EXPLAIN` gives the same in text).
+
+#### Figure 2 — Choosing an AI Function — task-specific vs ai_query
+
+![Decision tree for task-specific AI functions and ai_query](https://docs.databricks.com/aws/en/assets/images/ai-function-decision-tree-bf7fdb678c63687921a43d6d73d59725.svg)
+
+*Source: [Databricks docs — large-language-models/ai-functions](https://docs.databricks.com/aws/en/large-language-models/ai-functions)*
+
+**How to read it, step by step**
+
+1. Is your task a common one (classify, extract, summarize, translate, sentiment, mask, fix grammar)? → use the **task-specific function** (`ai_classify`, `ai_extract`, `ai_summarize`, `ai_translate`, `ai_analyze_sentiment`, `ai_mask`…).
+2. Need a custom prompt, a specific model, or structured output? → **`ai_query`** with a model endpoint.
+3. Both run in SQL/pipelines over whole tables (batch inference) on Databricks-hosted models.
+
+**What it means for you:** LLMs become a SQL function you apply to a column, so enrichment (sentiment, categories, extracted fields) becomes just another pipeline step.
+
+**Exam angle:** Associate §3 / Professional §3: enrich text columns in SQL with AI Functions; `ai_query` for custom prompts/models.
+
+#### Figure 3 — Lakeflow Spark Declarative Pipelines — core concepts
+
+![How the core concepts of pipelines relate to each other](https://docs.databricks.com/aws/en/assets/images/dlt-core-concepts-6bc9894d3682035cadac19f3980875ae.png)
+
+*Source: [Databricks docs — ldp/concepts](https://docs.databricks.com/aws/en/ldp/concepts)*
+
+**How to read it, step by step**
+
+1. A **pipeline** is the unit you deploy and run; it contains source code files (SQL/Python).
+2. Inside, **flows** move data from **sources** to **targets**.
+3. Targets are **streaming tables** (incremental, append/CDC), **materialized views** (results kept up to date, recomputed incrementally when possible) and **sinks** (Kafka, external Delta).
+4. The engine builds a **dependency graph (DAG)** from your definitions and runs everything in the right order.
+
+**What it means for you:** You declare *what* each dataset is; the pipeline works out *order, incrementality, retries and infrastructure*.
+
+**Exam angle:** Associate §3 / Professional §2–3: streaming table for append-only/CDC ingest; materialized view for aggregates/joins over changing data.
+<!-- visuals:end -->
 
 ### Objective map
 
@@ -431,6 +594,29 @@ Labs: [`labs.md`](domain-1-code-development-python-sql/labs.md) · Practice: [`.
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 5.2 (variables and overrides across dev/test/prod), 5.3 (deploy bundles to package/promote jobs, pipelines, assets), 5.4 (CLI validate/deploy) · [Professional](README.md) Sections 1.1 (project structure), 8.3 (deploy resources with bundles)
 > *Formerly known as: **Databricks Asset Bundles (DABs)** — renamed March 16, 2026; non-breaking: same `databricks bundle` CLI commands and `databricks.yml` files.*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Target (bundle)** | A named deployment environment in a bundle (dev, staging, prod) with its own workspace and variables. | Promoting the same code through environments. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Idempotent** | Safe to run more than once with the same result (no duplicates). | Retries and re-runs don't corrupt data. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+<!-- terms:end -->
+
 ### Definition
 
 A **bundle** is a folder of source code plus YAML (or Python) configuration — rooted at exactly one
@@ -462,6 +648,29 @@ flowchart LR
     D --> WSp["prod workspace:<br/>daily_sales (run_as SP, scheduled)"]
     D -->|"databricks bundle run -t prod daily_sales"| RUN[Job run]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Development → CI/CD with Declarative Automation Bundles
+
+![Declarative Automation Bundles overview](https://docs.databricks.com/aws/en/assets/images/bundles-cicd-53be5f4860e8ebcedc2702f870290cda.png)
+
+*Source: [Databricks docs — dev-tools/bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/)*
+
+**How to read it, step by step**
+
+1. **Develop locally or in a workspace**: code + `databricks.yml` (the bundle definition: jobs, pipelines, targets).
+2. **Commit to Git**; a pull request triggers **CI** (e.g. GitHub Actions): `databricks bundle validate`, unit tests.
+3. **Deploy** with `databricks bundle deploy -t staging` then `-t prod` — the same definition, different **targets** (workspaces/variables).
+4. **Run** with `databricks bundle run <job>`; the deployed resources are owned by a service principal in prod.
+
+**What it means for you:** Bundles make jobs/pipelines *code*: reviewed, versioned, and promoted identically across environments — no clicking in the UI in production.
+
+**Exam angle:** Associate §5 / Professional §8: `databricks.yml`, targets (dev/staging/prod), `bundle validate/deploy/run`, `mode: development` prefixes resources and pauses schedules.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -681,6 +890,28 @@ differences only in `targets`/variables.
 
 > **Appears in:** [Professional](README.md) Sections 1.1 (scalable Python projects), 1.2 (troubleshoot dependency conflicts/install failures for PyPI, wheels, source archives across serverless, pipeline, bundle environments), 1.11 (unit and integration tests) · [Associate](../data-engineer-associate/README.md) Section 6.5 (library conflicts)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Unit test** | Small automated tests of individual functions. | Catch bugs before they reach production. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+<!-- terms:end -->
+
 ### Definition
 
 - **Testing** verifies transformation code produces expected outputs (unit tests on small in-memory
@@ -711,6 +942,49 @@ flowchart LR
     CI["CI: pytest + bundle validate"] --> U
     CD["CD staging: bundle run integration_tests"] --> I
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Development → CI/CD with Declarative Automation Bundles
+
+![Declarative Automation Bundles overview](https://docs.databricks.com/aws/en/assets/images/bundles-cicd-53be5f4860e8ebcedc2702f870290cda.png)
+
+*Source: [Databricks docs — dev-tools/bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/)*
+
+**How to read it, step by step**
+
+1. **Develop locally or in a workspace**: code + `databricks.yml` (the bundle definition: jobs, pipelines, targets).
+2. **Commit to Git**; a pull request triggers **CI** (e.g. GitHub Actions): `databricks bundle validate`, unit tests.
+3. **Deploy** with `databricks bundle deploy -t staging` then `-t prod` — the same definition, different **targets** (workspaces/variables).
+4. **Run** with `databricks bundle run <job>`; the deployed resources are owned by a service principal in prod.
+
+**What it means for you:** Bundles make jobs/pipelines *code*: reviewed, versioned, and promoted identically across environments — no clicking in the UI in production.
+
+**Exam angle:** Associate §5 / Professional §8: `databricks.yml`, targets (dev/staging/prod), `bundle validate/deploy/run`, `mode: development` prefixes resources and pauses schedules.
+
+#### Figure 2 — Creating classic compute — the simple compute form
+
+![Simple compute form](https://docs.databricks.com/aws/en/assets/images/simple-form-ca9c44423abe9f43bc9df4c75d9cb7c9.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. **Name and policy** at the top: a *compute policy* is an admin template that limits what you can pick (instance types, max workers) — a cost-control tool.
+2. **Machine learning toggle / Databricks Runtime version:** the runtime is the bundle of Spark + Delta + libraries the machine boots with. Choose an **LTS** (long-term support) version for production.
+3. **Photon acceleration:** the vectorized C++ engine — faster SQL/DataFrame work, higher DBU rate.
+4. **Worker type & min/max workers (autoscaling):** how big each machine is and how many the cluster may grow/shrink between.
+5. **Single node** option: driver only, no workers — fine for small data and learning.
+6. **Terminate after N minutes of inactivity (auto-termination):** stops paying for idle machines.
+7. **Access mode** (in Advanced): *Standard* (shared, multiple users, Unity Catalog fine-grained security) vs *Dedicated* (single user/group).
+
+**What it means for you:** Every field here is a cost or capability lever. Most exam "why did my cluster cost so much / fail to start / not see Unity Catalog tables" answers live on this form: auto-termination, autoscaling limits, policy, access mode, runtime version.
+
+**Exam angle:** Associate §1.2, §6.5 / Professional §5: auto-termination for idle cost; job compute (not all-purpose) for scheduled jobs; access mode must be Standard or Dedicated for Unity Catalog; pools reduce start time.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -855,6 +1129,24 @@ then create a deliberate version conflict with `%pip install` and resolve it. Se
 
 > **Appears in:** [Professional](README.md) Section 1.3 (develop UDFs in Pandas, Python, and SQL, including Unity Catalog functions, under given constraints) · [Associate](../data-engineer-associate/README.md) Section 7.3 (masks/filters are SQL UDFs)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Lineage** | An automatic record of which tables, columns, jobs and notebooks data flowed through. | Impact analysis, debugging bad data, compliance audits. |
+| **Row filter / column mask** | Functions attached to a table that hide rows or mask column values depending on who is querying. | Fine-grained security (e.g. each region sees only its rows; only HR sees salaries). |
+| **Photon** | Databricks' fast query engine written in C++ that runs SQL and DataFrame work. | Makes queries several times faster; usually lowers total cost even though its DBU rate is higher. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **AI Functions** | SQL functions that call large language models (e.g. `ai_query`, `ai_classify`, `ai_summarize`). | Enriching text data inside pipelines and queries. |
+<!-- terms:end -->
+
 ### Definition
 
 A **user-defined function (UDF)** is custom logic you register and call like a built-in function.
@@ -891,6 +1183,45 @@ flowchart LR
     R -->|"Apache Arrow batches (fast)"| U2 --> R
     S["SQL UDF / built-ins:<br/>inlined into the plan,<br/>optimized, Photon-capable"] --- R
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Lineage for a Unity Catalog function (UDF)
+
+![The Lineage tab for a UDF in Catalog Explorer](https://docs.databricks.com/aws/en/assets/images/udf-lineage-tab-2ce6d52961687a3d9029897bf0e8a050.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Unity Catalog **functions** have their own Lineage tab.
+2. It lists the tables/views that use the function and the queries, notebooks and jobs that call it.
+3. Upstream: the tables the function reads (if any). Downstream: views/tables whose definitions call it.
+4. Queries/notebooks/jobs list *who calls it* — the people to notify before a change.
+
+**What it means for you:** Unity Catalog functions are governed objects like tables: they have owners, GRANTs (`EXECUTE`) and lineage. Before changing a shared function you can see every consumer — the same safety net tables get.
+
+**Exam angle:** Associate §3 / Professional §1: UC functions are governed objects with lineage, unlike session-scoped Python UDFs.
+
+#### Figure 2 — Choosing an AI Function — task-specific vs ai_query
+
+![Decision tree for task-specific AI functions and ai_query](https://docs.databricks.com/aws/en/assets/images/ai-function-decision-tree-bf7fdb678c63687921a43d6d73d59725.svg)
+
+*Source: [Databricks docs — large-language-models/ai-functions](https://docs.databricks.com/aws/en/large-language-models/ai-functions)*
+
+**How to read it, step by step**
+
+1. Is your task a common one (classify, extract, summarize, translate, sentiment, mask, fix grammar)? → use the **task-specific function** (`ai_classify`, `ai_extract`, `ai_summarize`, `ai_translate`, `ai_analyze_sentiment`, `ai_mask`…).
+2. Need a custom prompt, a specific model, or structured output? → **`ai_query`** with a model endpoint.
+3. Both run in SQL/pipelines over whole tables (batch inference) on Databricks-hosted models.
+
+**What it means for you:** LLMs become a SQL function you apply to a column, so enrichment (sentiment, categories, extracted fields) becomes just another pipeline step.
+
+**Exam angle:** Associate §3 / Professional §3: enrich text columns in SQL with AI Functions; `ai_query` for custom prompts/models.
+<!-- visuals:end -->
 
 ### Key Concepts & Code
 
@@ -1021,6 +1352,29 @@ on 50M rows; compare durations. See
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 3.6 (gold objects: MVs, views, streaming tables), 3.7, 4.2 (pipeline task) · [Professional](README.md) Sections 1.4, 1.6 (ST vs MV), 1.7, 1.8 (Structured Streaming vs SDP), 3.4, 4.3
 > *Formerly known as: **Delta Live Tables (DLT)**. Built on open-source **Apache Spark Declarative Pipelines**. Docs also say "Lakeflow pipelines" / "Lakeflow Declarative Pipelines".*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Checkpoint** | A folder where a stream records which data it has processed and its state. | Lets a stream restart exactly where it stopped, without duplicates or gaps. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **ETL / ELT** | Extract, Transform, Load — get data, clean/reshape it, store it (ELT = load first, transform inside the platform). | Turning raw data into usable tables. |
+| **Driver** | The "manager" machine in a cluster: runs your program and splits the work into tasks. | Coordinates the workers. If you pull too much data back to it (e.g. `collect()`), it runs out of memory. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **DAG** | Directed acyclic graph — boxes connected by one-way arrows with no loops. | Represents task dependencies in jobs, pipelines and Spark plans. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+<!-- terms:end -->
+
 ### Definition
 
 **Lakeflow Spark Declarative Pipelines (SDP)** is a framework where you **declare the datasets**
@@ -1061,6 +1415,64 @@ flowchart LR
 4. **Materialized views** recompute results — **incrementally when possible** (Enzyme engine on
    serverless), fully otherwise.
 5. Every event (progress, row counts, expectation pass/fail, errors) goes to the **event log**.
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Lakeflow Spark Declarative Pipelines — core concepts
+
+![How the core concepts of pipelines relate to each other](https://docs.databricks.com/aws/en/assets/images/dlt-core-concepts-6bc9894d3682035cadac19f3980875ae.png)
+
+*Source: [Databricks docs — ldp/concepts](https://docs.databricks.com/aws/en/ldp/concepts)*
+
+**How to read it, step by step**
+
+1. A **pipeline** is the unit you deploy and run; it contains source code files (SQL/Python).
+2. Inside, **flows** move data from **sources** to **targets**.
+3. Targets are **streaming tables** (incremental, append/CDC), **materialized views** (results kept up to date, recomputed incrementally when possible) and **sinks** (Kafka, external Delta).
+4. The engine builds a **dependency graph (DAG)** from your definitions and runs everything in the right order.
+
+**What it means for you:** You declare *what* each dataset is; the pipeline works out *order, incrementality, retries and infrastructure*.
+
+**Exam angle:** Associate §3 / Professional §2–3: streaming table for append-only/CDC ingest; materialized view for aggregates/joins over changing data.
+
+#### Figure 2 — Reference flow — batch ingestion and ETL
+
+![Batch ETL reference architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-batch-e6006665ff04c22ec9c4a4248da33805.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#batch-ingestion-and-etl](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#batch-ingestion-and-etl)*
+
+**How to read it, step by step**
+
+1. **Source adapters** (AWS tools, partner tools, or app exports) copy files into **cloud object storage** (an S3 bucket / Unity Catalog volume). This is the *landing zone*.
+2. **Auto Loader** watches that location and ingests **only new files** each run (it remembers which files it has already processed in a *checkpoint*).
+3. **Lakeflow Spark Declarative Pipelines** transform the data through the medallion layers — bronze (raw copy) → silver (cleaned, de-duplicated, joined) → gold (business aggregates) — with **expectations** (data-quality rules) on the way.
+4. **Lakeflow Jobs** schedules and orchestrates the whole thing (run every hour, retry on failure, alert on error).
+5. **Unity Catalog** governs every table produced; results are served to Databricks SQL, dashboards, or ML.
+
+**What it means for you:** This is the default "files arrive → clean tables come out" design that most exam scenarios describe. Each product has one job: Auto Loader = *find new files*, Pipelines = *transform declaratively*, Jobs = *when and in what order*.
+
+**Exam angle:** Associate §2.1–2.3, §3, §4: match each verb in the question to the box — *incrementally ingest new files* → Auto Loader; *declarative transformations with quality checks* → Pipelines; *schedule / dependencies / retries* → Lakeflow Jobs.
+
+#### Figure 3 — Expectations in the pipeline graph
+
+![Pipeline expectations flow graph](https://docs.databricks.com/aws/en/assets/images/flow-graph-c2f8bac291da88399a8d8d13296b7c38.png)
+
+*Source: [Databricks docs — ldp/expectations](https://docs.databricks.com/aws/en/ldp/expectations)*
+
+**How to read it, step by step**
+
+1. Each dataset node in the pipeline graph shows its **expectations** (data-quality constraints).
+2. Selecting a dataset shows **records passed / failed** per expectation in the data quality tab.
+3. The **data quality** panel shows, per expectation: name, constraint, action (warn/drop/fail), **records passed**, **records failed**, and % failed.
+4. The same numbers are stored in the pipeline **event log** (`flow_progress` events → `details:flow_progress.data_quality.expectations`) so you can chart them over time.
+
+**What it means for you:** Quality rules live next to the transformation and are measured on every update — visible data quality instead of a separate test suite that nobody runs. Because metrics land in the event log, you can alert when the failure rate jumps.
+
+**Exam angle:** Associate §3: `CONSTRAINT name EXPECT (cond)` = warn (keep row, count failure).
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -1249,6 +1661,26 @@ development mode, break an expectation, read the event log. See
 > **Appears in:** [Professional](README.md) Sections 1.7 (AUTO CDC APIs, SCD Type 1 and 2), 2.2 (incremental CDC with Delta or Iceberg targets) · [Associate](../data-engineer-associate/README.md) (awareness)
 > *Formerly known as: `APPLY CHANGES INTO` / `dlt.apply_changes()`; now `AUTO CDC` / `dp.create_auto_cdc_flow()`.*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **AUTO CDC / APPLY CHANGES** | Pipeline API that applies a CDC feed to a target table in the correct order (`SEQUENCE BY`). | Builds SCD Type 1 or Type 2 tables without hand-written MERGE logic. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **SCD Type 1 / Type 2** | Slowly changing dimension: Type 1 overwrites old values; Type 2 keeps history with start/end dates per version. | Type 1 for "current state"; Type 2 when you must know what a value was at a past time. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Managed table** | A table whose files Unity Catalog stores and manages; dropping it deletes the data. | Simplest option; gets predictive optimization and other automatic features. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **MERGE** | SQL upsert: update matching rows, insert new ones (and optionally delete) in one atomic command. | Applying changes or deduplicating into a target table. |
+| **Lakeflow Connect** | Managed connectors that ingest from SaaS apps (Salesforce, Workday…) and databases (SQL Server, Postgres…). | No-code/low-code ingestion with incremental loads handled for you. |
+<!-- terms:end -->
+
 ### Definition
 
 **AUTO CDC** is a declarative pipeline API that applies a stream of change events (inserts,
@@ -1298,6 +1730,46 @@ Worked example — events for customer `C1` (arriving out of order):
 | C1 | Platinum | 3 | 4 |
 
 (The late seq-2 event is slotted into the correct place in history.)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Reference flow — streaming and change data capture (CDC)
+
+![Spark Structured Streaming architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-streaming-cdc-05188366dc97a320f5318faacfaf0b1c.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#streaming-and-change-data-capture-cdc](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#streaming-and-change-data-capture-cdc)*
+
+**How to read it, step by step**
+
+1. **Left: message queues/streams** — Apache Kafka (or Amazon MSK) and Amazon Kinesis carry events (clicks, IoT readings) and database change events (CDC).
+2. **Structured Streaming** (the streaming engine inside Spark, used by both notebooks and Lakeflow pipelines) reads the stream continuously or in micro-batches.
+3. **CDC data** flows into **AUTO CDC** (formerly APPLY CHANGES) in a pipeline, which applies inserts/updates/deletes in the right order to a target table (SCD type 1 or 2).
+4. **Delta tables in Unity Catalog** are the sink; they are immediately queryable by SQL/BI and can themselves be read as a stream by the next layer.
+
+**What it means for you:** Streaming on Databricks is "the same tables, updated continuously". A Delta table can be both a streaming *sink* and a streaming *source*, which is how bronze → silver → gold stays incremental.
+
+**Exam angle:** Professional §2–3: Kafka/Kinesis → Structured Streaming; ordered upserts from a change feed → AUTO CDC (`SEQUENCE BY`), SCD Type 2 → `STORED AS SCD TYPE 2`.
+
+#### Figure 2 — Lakeflow Spark Declarative Pipelines — core concepts
+
+![How the core concepts of pipelines relate to each other](https://docs.databricks.com/aws/en/assets/images/dlt-core-concepts-6bc9894d3682035cadac19f3980875ae.png)
+
+*Source: [Databricks docs — ldp/concepts](https://docs.databricks.com/aws/en/ldp/concepts)*
+
+**How to read it, step by step**
+
+1. A **pipeline** is the unit you deploy and run; it contains source code files (SQL/Python).
+2. Inside, **flows** move data from **sources** to **targets**.
+3. Targets are **streaming tables** (incremental, append/CDC), **materialized views** (results kept up to date, recomputed incrementally when possible) and **sinks** (Kafka, external Delta).
+4. The engine builds a **dependency graph (DAG)** from your definitions and runs everything in the right order.
+
+**What it means for you:** You declare *what* each dataset is; the pipeline works out *order, incrementality, retries and infrastructure*.
+
+**Exam angle:** Associate §3 / Professional §2–3: streaming table for append-only/CDC ingest; materialized view for aggregates/joins over changing data.
+<!-- visuals:end -->
 
 ### Code You Should Recognize
 
@@ -1428,6 +1900,29 @@ SCD2 in a pipeline; compare results. See
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Section 2.1 (streaming/incremental patterns) · [Professional](README.md) Sections 1.4, 1.8, **1.12** (watermarks, output modes, foreachBatch, checkpoints, exactly-once), 2.1 (Kafka/Kinesis/Pub/Sub)
 > *Concepts first: [`../../00-foundations/08-batch-streaming-and-cdc.md`](../../00-foundations/08-batch-streaming-and-cdc.md).*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **Output mode** | What a streaming query writes each batch: append (new rows), update (changed rows), complete (everything). | Must match the query type and sink. |
+| **Checkpoint** | A folder where a stream records which data it has processed and its state. | Lets a stream restart exactly where it stopped, without duplicates or gaps. |
+| **Watermark** | A moving cut-off (latest event time minus a delay) after which late data is ignored. | Bounds the memory streaming aggregations and joins need. |
+| **State / stateful** | Information a stream must remember between batches (running counts, open windows, dedup keys). | Enables aggregations and joins on streams; must be bounded with watermarks. |
+| **Kafka / Kinesis** | Message streaming services that carry real-time events. | Common streaming sources for Structured Streaming. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Idempotent** | Safe to run more than once with the same result (no duplicates). | Retries and re-runs don't corrupt data. |
+| **MERGE** | SQL upsert: update matching rows, insert new ones (and optionally delete) in one atomic command. | Applying changes or deduplicating into a target table. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+<!-- terms:end -->
+
 ### Definition
 
 **Structured Streaming** is Spark's stream-processing engine: you write the **same DataFrame/SQL
@@ -1465,6 +1960,144 @@ sequenceDiagram
 
 Exactly-once = **replayable source** (offsets) + **checkpoint WAL** + **idempotent sink** (Delta
 records `txnAppId/txnVersion` per batch so a replayed batch isn't written twice).
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Programming model — input table → query → result table → sink, each trigger
+
+![Structured Streaming programming model](https://spark.apache.org/docs/latest/img/structured-streaming-model.png)
+
+*Source: [Apache Spark docs — getting-started.html](https://spark.apache.org/docs/latest/streaming/getting-started.html)*
+
+**How to read it, step by step**
+
+1. Time runs left → right in **triggers** (1, 2, 3…).
+2. At each trigger, new rows enter the **input table**; the **query** updates the **result table**.
+3. The **output mode** decides what is written to the sink: **append** (only new result rows), **update** (changed rows), **complete** (whole result).
+4. A **checkpoint** location stores progress so a restarted query continues from the last processed offset.
+
+**What it means for you:** Triggers + output modes are the two dials of every streaming write, and the checkpoint is what makes it fault-tolerant (exactly-once to Delta).
+
+**Exam angle:** Associate §2 / Professional §2: `trigger(availableNow=True)` = process everything available then stop (incremental batch); append mode is required for most file/Delta sinks without aggregation.
+
+#### Figure 2 — Worked example — running word counts across triggers
+
+![Word count streaming example](https://spark.apache.org/docs/latest/img/structured-streaming-example-model.png)
+
+*Source: [Apache Spark docs — getting-started.html](https://spark.apache.org/docs/latest/streaming/getting-started.html)*
+
+**How to read it, step by step**
+
+1. Each trigger's new lines are counted and **merged with the previous counts** (state).
+2. In complete mode the full updated count table is output each time.
+3. Trigger 1 counts "cat dog" → cat 1, dog 1; trigger 2 adds "dog owl" → dog 2, owl 1 (state carried over).
+
+**What it means for you:** Aggregations need **state** carried between micro-batches, stored with the **checkpoint**. Changing the query in ways that alter the state schema can make the old checkpoint unusable.
+
+**Exam angle:** Professional §2: stateful queries require a checkpoint; changing the query can invalidate it.
+
+#### Figure 3 — Event-time windows — counts per 10-minute window sliding every 5 minutes
+
+![Window operations](https://spark.apache.org/docs/latest/img/structured-streaming-window.png)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. Each event is assigned to every window its **event time** falls into (sliding windows overlap).
+2. Counts are kept per window × key.
+3. With 10-min windows sliding every 5 min, an event at 12:07 falls in both 12:00–12:10 and 12:05–12:15.
+4. Result rows are keyed by (window, word).
+
+**What it means for you:** Group by *when the event happened* (event time), not when it arrived (processing time) — so late-arriving events still count in the right window.
+
+**Exam angle:** Professional §3: `window(col, '10 minutes', '5 minutes')`.
+
+#### Figure 4 — Late data — an old event updates an old window
+
+![Handling late data](https://spark.apache.org/docs/latest/img/structured-streaming-late-data.png)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. An event generated at 12:04 arrives at 12:11; Spark still updates the 12:00–12:10 window because it keeps that window's **state**.
+2. Without limits the engine would keep every old window's state forever in case more late data arrives.
+3. Watermarks (next figures) tell Spark when it may safely drop old state.
+
+**What it means for you:** Late data handling is a trade-off: keep state longer (more correct, more memory) or drop it sooner (less memory, late events ignored).
+
+**Exam angle:** Professional §3.
+
+#### Figure 5 — Watermark in append mode
+
+![Watermarking in append mode](https://spark.apache.org/docs/latest/img/structured-streaming-watermark-append-mode.png)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. A window's count is written **once**, only after the watermark passes the window's end (it can no longer change).
+2. Each window appears in the output exactly once, with its final count.
+3. Latency = window length + watermark delay, because Spark waits until late data can no longer change the result.
+
+**What it means for you:** Append mode = final results only, at the cost of output latency — required for sinks that can't update rows (files, append-only Delta).
+
+**Exam angle:** Professional §3: windowed aggregation to a Delta table in append mode requires a watermark.
+
+#### Figure 6 — Tumbling vs sliding vs session windows
+
+![Types of time windows](https://spark.apache.org/docs/latest/img/structured-streaming-time-window-types.jpg)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. **Tumbling:** fixed size, no overlap (each event in exactly one window).
+2. **Sliding:** fixed size, overlapping (an event can be in several).
+3. **Session:** dynamic size — a window stays open while events keep arriving within a gap.
+
+**What it means for you:** Pick by question: hourly totals → tumbling; moving average → sliding; user visits → session.
+
+**Exam angle:** Professional §3: `window()` vs `session_window()`.
+
+#### Figure 7 — Spark UI — Structured Streaming query statistics
+
+![Structured Streaming query statistics](https://spark.apache.org/docs/latest/img/webui-structured-streaming-detail.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Charts: **input rate** (rows/s arriving), **process rate** (rows/s processed), **batch duration**, input rows per batch.
+2. If input rate stays above process rate, the query **falls behind** (growing backlog).
+3. **Batch duration** close to or above the trigger interval means each micro-batch takes longer than the time between batches — the stream will lag.
+4. **State rows / memory** charts (for stateful queries) show whether state is bounded by a watermark or growing forever.
+
+**What it means for you:** The health check for a stream: process rate must keep up with input rate, and state must stay bounded.
+
+**Exam angle:** Professional §4: monitor streaming lag (also via `StreamingQueryListener` / pipeline event log).
+
+#### Figure 8 — Reference flow — streaming and change data capture (CDC)
+
+![Spark Structured Streaming architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-streaming-cdc-05188366dc97a320f5318faacfaf0b1c.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#streaming-and-change-data-capture-cdc](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#streaming-and-change-data-capture-cdc)*
+
+**How to read it, step by step**
+
+1. **Left: message queues/streams** — Apache Kafka (or Amazon MSK) and Amazon Kinesis carry events (clicks, IoT readings) and database change events (CDC).
+2. **Structured Streaming** (the streaming engine inside Spark, used by both notebooks and Lakeflow pipelines) reads the stream continuously or in micro-batches.
+3. **CDC data** flows into **AUTO CDC** (formerly APPLY CHANGES) in a pipeline, which applies inserts/updates/deletes in the right order to a target table (SCD type 1 or 2).
+4. **Delta tables in Unity Catalog** are the sink; they are immediately queryable by SQL/BI and can themselves be read as a stream by the next layer.
+
+**What it means for you:** Streaming on Databricks is "the same tables, updated continuously". A Delta table can be both a streaming *sink* and a streaming *source*, which is how bronze → silver → gold stays incremental.
+
+**Exam angle:** Professional §2–3: Kafka/Kinesis → Structured Streaming; ordered upserts from a change feed → AUTO CDC (`SEQUENCE BY`), SCD Type 2 → `STORED AS SCD TYPE 2`.
+<!-- visuals:end -->
 
 ### Key Concepts & Code
 
@@ -1635,6 +2268,29 @@ output; kill and restart the query to observe checkpoint recovery. See
 > **Appears in:** [Associate](../data-engineer-associate/README.md) **Section 4 (16%)** and 6.1–6.2 · [Professional](README.md) Sections 1.5 (UI/API/CLI), 1.9 (If/Else, For Each), 1.10, 4.2, 4.5, 8.2 (repairs, parameter overrides)
 > *Formerly known as: **Databricks Workflows** / Databricks Jobs.*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Lakeflow Jobs** | Databricks' orchestrator (formerly Workflows): runs tasks on a schedule or trigger, in dependency order, with retries and alerts. | Automating production pipelines. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **DAG** | Directed acyclic graph — boxes connected by one-way arrows with no loops. | Represents task dependencies in jobs, pipelines and Spark plans. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **Repair run** | Re-running only the failed tasks of a job run (and their dependents). | Recover quickly without redoing successful work. |
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Lakeflow Connect** | Managed connectors that ingest from SaaS apps (Salesforce, Workday…) and databases (SQL Server, Postgres…). | No-code/low-code ingestion with incremental loads handled for you. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+<!-- terms:end -->
+
 ### Definition
 
 **Lakeflow Jobs** is Databricks' orchestrator: a **job** is a set of **tasks** (notebooks, Python
@@ -1666,6 +2322,151 @@ flowchart LR
     C --> E["quality_checks (SQL task)"]
     E -. "Run if: AT_LEAST_ONE_FAILED" .-> F["page_oncall (webhook)"]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Task dependencies — a four-task example job
+
+![Task dependencies example diagram](https://docs.databricks.com/aws/en/assets/images/task-dependencies-diagram-7330f125a5f294e862dd5223baed4453.png)
+
+*Source: [Databricks docs — jobs/run-if](https://docs.databricks.com/aws/en/jobs/run-if)*
+
+**How to read it, step by step**
+
+1. **Task 1** is the root; **Tasks 2 and 3** depend on it and can run in parallel.
+2. **Task 4** depends on both 2 and 3.
+3. Each dependent task has a **Run if** condition deciding whether it runs given its parents' outcomes.
+4. Tasks without a dependency between them (2 and 3) start at the same time if compute allows — that is free parallelism.
+5. A task can depend on several parents; it waits for all of them to finish before its Run-if condition is evaluated.
+
+**What it means for you:** Jobs are DAGs (directed acyclic graphs — arrows only point forward, no loops): dependencies define both the **order** and the **parallelism** of a run. Designing the graph well shortens total run time.
+
+**Exam angle:** Associate §4: run-if options — **All succeeded** (default), **At least one succeeded**, **None failed**, **All done**, **At least one failed**, **All failed**.
+
+#### Figure 2 — How Run-if conditions play out
+
+![Task dependencies example flow](https://docs.databricks.com/aws/en/assets/images/task-dependencies-flow-34b60644858ce1f6493cad3ebcbade71.png)
+
+*Source: [Databricks docs — jobs/run-if](https://docs.databricks.com/aws/en/jobs/run-if)*
+
+**How to read it, step by step**
+
+1. The flow shows which tasks run or are **skipped/excluded** given each upstream outcome.
+2. A cleanup/notification task with *All done* runs even if upstream failed.
+3. *Upstream failed* tasks show as skipped when their Run-if is the default **All succeeded**.
+4. The job run's final status reflects the outcome of its leaf tasks.
+
+**What it means for you:** Run-if lets you express "always clean up", "send an alert only on failure" or "continue if at least one source loaded" without extra code or a second job.
+
+**Exam angle:** Associate §4: pick **All done** for cleanup, **At least one failed** for failure handlers.
+
+#### Figure 3 — Jobs & Pipelines list
+
+![Jobs list view with callouts](https://docs.databricks.com/aws/en/assets/images/jobs-list-screenshot-9bda7e63ad2514aac69cdc485a2ca54f.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. The **Jobs & pipelines** page lists every job and pipeline you can see.
+2. Numbered callouts mark filters: owner, type (job/pipeline/ingestion), tags, favorites, search.
+3. Columns show each job's name, last runs (coloured dots), trigger/schedule, owner and tags.
+4. Click a job to open its tasks, runs and settings.
+
+**What it means for you:** Your starting screen for monitoring — filter to your team's jobs with tags, and spot recent failures from the run-status dots without opening each job.
+
+**Exam angle:** Associate §4/§6: tag jobs for ownership and cost attribution.
+
+#### Figure 4 — Runs tab — job and pipeline runs together
+
+![Unified runs list](https://docs.databricks.com/aws/en/assets/images/runs-list-unified-4936fbdcf5e61b3d11a0055a02d765e6.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. The **Runs** tab combines job runs and pipeline updates.
+2. Filters at the top (status, time, job), a graph of runs over time, and the run list below.
+3. Each run row links to the run's graph, output and logs.
+4. The graph above the list summarises status over the chosen time range.
+
+**What it means for you:** One place to spot failure spikes across everything that is scheduled — both Lakeflow Jobs runs and pipeline updates — instead of checking jobs one by one.
+
+**Exam angle:** Associate §6: monitor runs and identify failures.
+
+#### Figure 5 — Matrix view — one job's history, task by task
+
+![Jobs matrix view](https://docs.databricks.com/aws/en/assets/images/jobs-matrix-view-65c38b6a00bc5962ad2ed9548bb9458a.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Columns = runs (newest on the left), rows = the job total plus each task.
+2. Bar colour = status, bar height = duration.
+3. Hover a cell to see that task's start time, duration and status for that run.
+4. A task that is red in a few columns but green in others is **flaky** — look for timeouts, external dependencies or race conditions.
+5. A bar growing taller run after run shows a task slowly degrading (growing data, missing OPTIMIZE).
+
+**What it means for you:** The matrix shows *which task* fails intermittently or is getting slower over time — patterns you can't see by opening one run at a time.
+
+**Exam angle:** Associate §4/§6: diagnose flaky tasks; then repair run.
+
+#### Figure 6 — Graph view — a run's task DAG
+
+![Jobs graph view](https://docs.databricks.com/aws/en/assets/images/jobs-graph-view-b5531192581a05630243feaa9c52178b.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Tasks as boxes with arrows for dependencies, coloured by status.
+2. Click a failed task to see its error and output; use **Repair run** to rerun only failed tasks and their dependents.
+3. Hover a task to see its duration and compute; click it to open output, logs and the Spark UI/query profile.
+4. After fixing the cause, **Repair run** lets you choose which failed tasks to rerun; their downstream tasks rerun too, successful tasks keep their results.
+
+**What it means for you:** Repair saves time and money — successful tasks are not rerun, and the repaired run keeps the same run ID with a new attempt number.
+
+**Exam angle:** Associate §4: **Repair run** reruns failed + downstream tasks only.
+
+#### Figure 7 — Timeline view — when each task started and ended
+
+![Jobs timeline view](https://docs.databricks.com/aws/en/assets/images/jobs-timeline-view-1d4d752cd20e85134bd9b40e3235f8f7.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Horizontal bars per task on a time axis (a Gantt chart).
+2. Gaps reveal waiting (e.g. compute start-up); long bars reveal the critical path.
+3. Compare start times of tasks that depend on each other: a gap between a parent ending and a child starting is usually **compute start-up**.
+4. Overlapping bars show parallel tasks.
+
+**What it means for you:** Optimise the **critical path** (the longest chain of dependent tasks); speeding up a parallel task that is not on that path doesn't shorten the run. Shared job compute, pools or serverless remove start-up gaps.
+
+**Exam angle:** Professional §5: reduce wall-clock time — shared job compute/pools/serverless to cut start-up gaps.
+
+#### Figure 8 — For each task — iterations table
+
+![Jobs For each task run history](https://docs.databricks.com/aws/en/assets/images/jobs-for-each-task-run-history-43e8013b346eb31d140a0bf392ac5550.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. A **For each** task runs a nested task once per input value (e.g. per table name), with configurable concurrency.
+2. The iterations table lists each iteration's status; filter to failed ones.
+3. The parent For each task receives an **input list** (static JSON or a task value from an upstream task).
+4. **Concurrency** sets how many iterations run at the same time.
+5. If iterations fail, repair reruns only the failed ones.
+
+**What it means for you:** For each replaces copy-pasting the same task N times (one per table/region/customer) and keeps one definition to maintain.
+
+**Exam angle:** Associate §4: control flow tasks — **If/else**, **For each**, **Run job**.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -1864,6 +2665,29 @@ trigger on a volume, then force a failure and use **Repair run**. See
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Section 1.2 (characteristics, limitations, cost models; choose by workload), 6.5 (startup failures, OOM) · [Professional](README.md) Section 1.10 (serverless, performance mode, high-memory, disabling retries), 5
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **All-purpose compute** | A cluster you create and keep running for interactive work; many people can attach notebooks to it. | Exploring and developing. Too expensive for scheduled production jobs. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Job compute** | A cluster created for one job run and destroyed when it ends. | Running scheduled production work at a lower price than all-purpose compute. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Pool** | A set of idle, pre-started machines kept ready. | Clusters that draw from a pool start much faster. |
+| **Photon** | Databricks' fast query engine written in C++ that runs SQL and DataFrame work. | Makes queries several times faster; usually lowers total cost even though its DBU rate is higher. |
+| **Access mode** | Cluster setting for who can use it and how it's secured: *Standard* (shared, multi-user) or *Dedicated* (one user/group). | Required for Unity Catalog security; decides which features and languages are allowed. |
+| **OOM** | Out of memory — a machine needed more RAM than it had and the process failed. | A common failure; fix by processing less data per machine, avoiding `collect()`, or bigger machines. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **DBU** | Databricks Unit — Databricks' billing unit of processing per hour; each compute type has its own DBU price. | Estimating and comparing cost: total cost = DBUs used × DBU price (+ the cloud VM cost on classic compute). |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+<!-- terms:end -->
+
 ### Definition
 
 **Compute** is the set of machines that execute your notebooks, jobs, pipelines, and SQL.
@@ -1905,6 +2729,64 @@ flowchart TD
     E -->|no| SN["Serverless notebooks"]
     E -->|yes| AP["Classic all-purpose cluster<br/>(+ auto-termination)"]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Creating classic compute — the simple compute form
+
+![Simple compute form](https://docs.databricks.com/aws/en/assets/images/simple-form-ca9c44423abe9f43bc9df4c75d9cb7c9.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. **Name and policy** at the top: a *compute policy* is an admin template that limits what you can pick (instance types, max workers) — a cost-control tool.
+2. **Machine learning toggle / Databricks Runtime version:** the runtime is the bundle of Spark + Delta + libraries the machine boots with. Choose an **LTS** (long-term support) version for production.
+3. **Photon acceleration:** the vectorized C++ engine — faster SQL/DataFrame work, higher DBU rate.
+4. **Worker type & min/max workers (autoscaling):** how big each machine is and how many the cluster may grow/shrink between.
+5. **Single node** option: driver only, no workers — fine for small data and learning.
+6. **Terminate after N minutes of inactivity (auto-termination):** stops paying for idle machines.
+7. **Access mode** (in Advanced): *Standard* (shared, multiple users, Unity Catalog fine-grained security) vs *Dedicated* (single user/group).
+
+**What it means for you:** Every field here is a cost or capability lever. Most exam "why did my cluster cost so much / fail to start / not see Unity Catalog tables" answers live on this form: auto-termination, autoscaling limits, policy, access mode, runtime version.
+
+**Exam angle:** Associate §1.2, §6.5 / Professional §5: auto-termination for idle cost; job compute (not all-purpose) for scheduled jobs; access mode must be Standard or Dedicated for Unity Catalog; pools reduce start time.
+
+#### Figure 2 — Setting Spark configuration properties on classic compute
+
+![Spark configuration](https://docs.databricks.com/aws/en/assets/images/spark-config-5b5ac01ba98ce183a659f35b2dbeee74.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. In **Advanced → Spark**, the *Spark config* box takes one `key value` pair per line (for example `spark.sql.shuffle.partitions 200`).
+2. These are applied when the cluster starts, for every notebook/job attached to it.
+3. The same properties can instead be set per session in code with `spark.conf.set(...)`.
+
+**What it means for you:** Cluster-level config is for settings that must be true for everyone using that compute; per-session config is for one notebook or job. Serverless compute only allows a small set of supported properties.
+
+**Exam angle:** Professional §5: tuning knobs such as shuffle partitions/AQE are set here or in code; on serverless many low-level configs are not settable.
+
+#### Figure 3 — Setting environment variables on classic compute
+
+![Environment Variables field](https://docs.databricks.com/aws/en/assets/images/environment-variables-09dc86941d755fddfaf69f746f6dc5f7.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. Also under **Advanced → Spark**, the *Environment variables* box takes `NAME=value` lines.
+2. Values can reference secrets with `{{secrets/scope/key}}` so credentials never appear in plain text.
+3. Init scripts and your code read them as normal OS environment variables.
+
+**What it means for you:** Use for configuration that tooling expects from the environment (e.g. a library's endpoint), and use secret references for anything sensitive.
+
+**Exam angle:** Professional §6: never hard-code credentials — reference **Databricks secrets**.
+<!-- visuals:end -->
 
 ### Key Concepts / Components
 
@@ -2041,6 +2923,29 @@ scheduled job task; compare run duration in the Jobs UI. Read
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 2.3 (Auto Loader in batch modes with schema enforcement/evolution), 2.6 (choose ingestion method) · [Professional](README.md) Sections 1.4 (production streaming with Lakeflow Pipelines and Auto Loader), 2.1 (many formats from cloud storage)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Auto Loader** | Databricks' incremental file ingester (`cloudFiles` source): finds and loads only new files from cloud storage. | Ingesting landing-zone files reliably at any scale, with schema inference and evolution. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+| **Checkpoint** | A folder where a stream records which data it has processed and its state. | Lets a stream restart exactly where it stopped, without duplicates or gaps. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Schema evolution** | Allowing a table's columns to change (e.g. new columns) when new data arrives. | Ingestion keeps working when sources add fields. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **Cloud object storage** | Cheap, unlimited file storage in the cloud (Amazon S3 on AWS). | Where all your table data physically lives, in your own cloud account. |
+| **External location** | A Unity Catalog object pairing a cloud storage path with a storage credential. | Controls who may read/write files or create tables at that path. |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+<!-- terms:end -->
+
 ### Definition
 
 **Auto Loader** incrementally and efficiently processes **new files** as they arrive in cloud
@@ -2092,6 +2997,63 @@ flowchart LR
    (`_rescued_data`) instead of being silently lost.
 5. Records are written to a Delta table (usually bronze), with schema evolution behaviour set by
    `cloudFiles.schemaEvolutionMode`.
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Reference flow — batch ingestion and ETL
+
+![Batch ETL reference architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-batch-e6006665ff04c22ec9c4a4248da33805.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#batch-ingestion-and-etl](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#batch-ingestion-and-etl)*
+
+**How to read it, step by step**
+
+1. **Source adapters** (AWS tools, partner tools, or app exports) copy files into **cloud object storage** (an S3 bucket / Unity Catalog volume). This is the *landing zone*.
+2. **Auto Loader** watches that location and ingests **only new files** each run (it remembers which files it has already processed in a *checkpoint*).
+3. **Lakeflow Spark Declarative Pipelines** transform the data through the medallion layers — bronze (raw copy) → silver (cleaned, de-duplicated, joined) → gold (business aggregates) — with **expectations** (data-quality rules) on the way.
+4. **Lakeflow Jobs** schedules and orchestrates the whole thing (run every hour, retry on failure, alert on error).
+5. **Unity Catalog** governs every table produced; results are served to Databricks SQL, dashboards, or ML.
+
+**What it means for you:** This is the default "files arrive → clean tables come out" design that most exam scenarios describe. Each product has one job: Auto Loader = *find new files*, Pipelines = *transform declaratively*, Jobs = *when and in what order*.
+
+**Exam angle:** Associate §2.1–2.3, §3, §4: match each verb in the question to the box — *incrementally ingest new files* → Auto Loader; *declarative transformations with quality checks* → Pipelines; *schedule / dependencies / retries* → Lakeflow Jobs.
+
+#### Figure 2 — Layers of the ingestion/ETL stack — from fully managed to fully custom
+
+![ETL stack diagram](https://docs.databricks.com/aws/en/assets/images/etl-stack-2654dc0593041b5291eb7434683080c6.png)
+
+*Source: [Databricks docs — ingestion](https://docs.databricks.com/aws/en/ingestion/)*
+
+**How to read it, step by step**
+
+1. **Top (most managed):** Lakeflow Connect managed connectors — point-and-click, Databricks runs it.
+2. **Middle:** declarative pipelines (Lakeflow Spark Declarative Pipelines) with Auto Loader / streaming tables — you write the *what*, the engine handles the *how*.
+3. **Bottom (most control):** Structured Streaming and Spark code in jobs — you manage checkpoints, retries, scaling.
+
+**What it means for you:** Pick the highest layer that does the job: less code, fewer failure modes, less ops. Drop down a layer only for custom logic the higher one cannot express.
+
+**Exam angle:** Associate §2 / Professional §2: *"minimal operational overhead"* points up the stack; *"custom sink / foreachBatch / fine control"* points down.
+
+#### Figure 3 — Where volumes sit in Unity Catalog
+
+![Unity Catalog object model diagram, focused on volume](https://docs.databricks.com/aws/en/assets/images/object-model-volume-d472dba24dca8002ff629cde896d4753.png)
+
+*Source: [Databricks docs — volumes](https://docs.databricks.com/aws/en/volumes/)*
+
+**How to read it, step by step**
+
+1. Top: **metastore** → **catalog** → **schema** (the same three-level namespace as tables).
+2. Inside a schema, a **volume** sits next to tables, views, functions and models.
+3. A volume governs **files** (CSV, JSON, images, PDFs, wheels) rather than rows; its path is `/Volumes/<catalog>/<schema>/<volume>/...`.
+4. Volumes are *managed* (storage handled by Unity Catalog) or *external* (pointing at an external location you control).
+
+**What it means for you:** Volumes replace DBFS mounts: file access gets the same GRANT-based permissions and auditing as tables. Auto Loader and COPY INTO commonly read landing files from a volume.
+
+**Exam angle:** Associate §1/§2/§7: non-tabular files → **volume**; privileges are `READ VOLUME` / `WRITE VOLUME`; path format `/Volumes/c/s/v/`.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -2265,6 +3227,29 @@ appears). See [Associate Domain 2 labs](../data-engineer-associate/domain-2-data
 buses, operational databases via CDC, other organizations via sharing, and external databases via
 federation — with the right incremental, governed mechanism?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **Federation** | Querying data that lives in another system (Postgres, Snowflake, Glue) through Unity Catalog without copying it. | Quick access and governance over external data, no pipeline needed. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Checkpoint** | A folder where a stream records which data it has processed and its state. | Lets a stream restart exactly where it stopped, without duplicates or gaps. |
+| **OpenSharing (Delta Sharing)** | An open protocol for sharing live tables with other organizations without copying them. | Partners read current data directly; you can revoke access any time. |
+| **Clean room** | A secure space where organizations run approved analysis on combined data without seeing each other's raw rows. | Privacy-safe collaboration (e.g. ad measurement). |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **Parquet** | A columnar file format (stores data column by column, compressed). | Fast analytics — queries read only the columns they need. Delta tables are made of Parquet files. |
+| **Auto Loader** | Databricks' incremental file ingester (`cloudFiles` source): finds and loads only new files from cloud storage. | Ingesting landing-zone files reliably at any scale, with schema inference and evolution. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Kafka / Kinesis** | Message streaming services that carry real-time events. | Common streaming sources for Structured Streaming. |
+| **Secret** | A securely stored value (password, token) read in code with `dbutils.secrets.get`. | Keeps credentials out of code and logs. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 At Professional level ingestion is about **acquisition strategy**: copy vs share vs federate;
@@ -2288,6 +3273,62 @@ Docs: [`lakeflow-connect.md`](../../01-databricks-fundamentals/ingestion/lakeflo
 [`auto-cdc-and-scd.md`](../../01-databricks-fundamentals/pipelines/auto-cdc-and-scd.md) ·
 [`change-data-feed-and-uniform.md`](../../01-databricks-fundamentals/delta-lake/change-data-feed-and-uniform.md) ·
 [`sharing-federation-and-clean-rooms.md`](../../01-databricks-fundamentals/unity-catalog/sharing-federation-and-clean-rooms.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Reference flow — streaming and change data capture (CDC)
+
+![Spark Structured Streaming architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-streaming-cdc-05188366dc97a320f5318faacfaf0b1c.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#streaming-and-change-data-capture-cdc](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#streaming-and-change-data-capture-cdc)*
+
+**How to read it, step by step**
+
+1. **Left: message queues/streams** — Apache Kafka (or Amazon MSK) and Amazon Kinesis carry events (clicks, IoT readings) and database change events (CDC).
+2. **Structured Streaming** (the streaming engine inside Spark, used by both notebooks and Lakeflow pipelines) reads the stream continuously or in micro-batches.
+3. **CDC data** flows into **AUTO CDC** (formerly APPLY CHANGES) in a pipeline, which applies inserts/updates/deletes in the right order to a target table (SCD type 1 or 2).
+4. **Delta tables in Unity Catalog** are the sink; they are immediately queryable by SQL/BI and can themselves be read as a stream by the next layer.
+
+**What it means for you:** Streaming on Databricks is "the same tables, updated continuously". A Delta table can be both a streaming *sink* and a streaming *source*, which is how bronze → silver → gold stays incremental.
+
+**Exam angle:** Professional §2–3: Kafka/Kinesis → Structured Streaming; ordered upserts from a change feed → AUTO CDC (`SEQUENCE BY`), SCD Type 2 → `STORED AS SCD TYPE 2`.
+
+#### Figure 2 — Lakeflow Connect — how a database connector runs (gateway + pipeline)
+
+![Pipeline orchestration diagram for database connectors](https://docs.databricks.com/aws/en/assets/images/database-connector-orchestration-d6d9fba6b1a6b61da413e0d800334d40.png)
+
+*Source: [Databricks docs — ingestion/lakeflow-connect](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/)*
+
+**How to read it, step by step**
+
+1. An **ingestion gateway** runs **continuously** as its own task on classic compute near the database; it reads the change log (CDC) and snapshots.
+2. It stages changes in a Unity Catalog **volume**.
+3. A separate **ingestion pipeline** (scheduled, serverless) applies the staged changes to destination **streaming tables**.
+
+**What it means for you:** Two parts because the database must be read continuously (so no changes are lost from its log) while applying changes can be batched to save cost.
+
+**Exam angle:** Associate §2 / Professional §2: database connectors need a **gateway** (always-on) + **ingestion pipeline**; the source must have CDC/change tracking enabled.
+
+#### Figure 3 — Programming model — input table → query → result table → sink, each trigger
+
+![Structured Streaming programming model](https://spark.apache.org/docs/latest/img/structured-streaming-model.png)
+
+*Source: [Apache Spark docs — getting-started.html](https://spark.apache.org/docs/latest/streaming/getting-started.html)*
+
+**How to read it, step by step**
+
+1. Time runs left → right in **triggers** (1, 2, 3…).
+2. At each trigger, new rows enter the **input table**; the **query** updates the **result table**.
+3. The **output mode** decides what is written to the sink: **append** (only new result rows), **update** (changed rows), **complete** (whole result).
+4. A **checkpoint** location stores progress so a restarted query continues from the last processed offset.
+
+**What it means for you:** Triggers + output modes are the two dials of every streaming write, and the checkpoint is what makes it fault-tolerant (exactly-once to Delta).
+
+**Exam angle:** Associate §2 / Professional §2: `trigger(availableNow=True)` = process everything available then stop (incremental batch); append mode is required for most file/Delta sinks without aggregation.
+<!-- visuals:end -->
 
 ### 2.1 — Many formats, message buses, cloud storage
 
@@ -2389,6 +3430,29 @@ Labs: [`labs.md`](domain-2-data-ingestion-and-acquisition/labs.md) · Practice: 
 ## Lakeflow Connect — Managed & Standard Connectors, Database CDC (SQL Server, MySQL, PostgreSQL), SaaS, JDBC/REST, Message Buses
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 2.1, 2.4, 2.5, 2.6, 2.7 · [Professional](README.md) Sections 2.1 (Kafka/Kinesis/Pub/Sub), 2.3 (CDC from SQL Server, MySQL, PostgreSQL)
+
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Lakeflow Connect** | Managed connectors that ingest from SaaS apps (Salesforce, Workday…) and databases (SQL Server, Postgres…). | No-code/low-code ingestion with incremental loads handled for you. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **Kafka / Kinesis** | Message streaming services that carry real-time events. | Common streaming sources for Structured Streaming. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Schema evolution** | Allowing a table's columns to change (e.g. new columns) when new data arrives. | Ingestion keeps working when sources add fields. |
+| **Auto Loader** | Databricks' incremental file ingester (`cloudFiles` source): finds and loads only new files from cloud storage. | Ingesting landing-zone files reliably at any scale, with schema inference and evolution. |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **SCD Type 1 / Type 2** | Slowly changing dimension: Type 1 overwrites old values; Type 2 keeps history with start/end dates per version. | Type 1 for "current state"; Type 2 when you must know what a value was at a past time. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **Checkpoint** | A folder where a stream records which data it has processed and its state. | Lets a stream restart exactly where it stopped, without duplicates or gaps. |
+<!-- terms:end -->
 
 ### Definition
 
@@ -2546,6 +3610,77 @@ Decision factors named by the guide: **volume, frequency, data types, governance
 - Unstructured (PDFs, images) → volumes, `binaryFile` reader, AI functions (`ai_parse_document`)
   for extraction.
 
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Reference flow — built-in ingestion with Lakeflow Connect
+
+![Ingestion with Lakeflow Connect on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-lakeflow-56b0ca399d2f5024cc9348ea21dc21b8.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#built-in-ingestion-from-saas-apps-and-databases-with-lakeflow-connect](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#built-in-ingestion-from-saas-apps-and-databases-with-lakeflow-connect)*
+
+**How to read it, step by step**
+
+1. **Left: the sources** — enterprise SaaS applications (e.g. Salesforce, Workday, ServiceNow) and operational databases (e.g. SQL Server, PostgreSQL, MySQL).
+2. **The Lakeflow Connect box** is the managed connector. For SaaS sources it calls the vendor's API; for databases it reads the change log through an **ingestion gateway** (CDC = change data capture, i.e. "send me only the rows that changed").
+3. **Arrow into Delta tables governed by Unity Catalog.** The connector writes *streaming tables* — the landing (bronze) layer — and every table is registered in Unity Catalog, so permissions and lineage exist from the first row.
+4. **Downstream** the same tables feed the usual pipeline → SQL/BI → AI path; nothing about the rest of the stack changes because the data came from a connector.
+
+**What it means for you:** Lakeflow Connect replaces "write your own API-polling script" for common sources. You configure a connection and pick objects; Databricks runs and monitors the pipeline, handles incremental loads and schema changes, and you are billed as serverless pipeline compute.
+
+**Exam angle:** Associate §2 / Professional §2: *"ingest from Salesforce/SQL Server with minimal code"* → **Lakeflow Connect** (managed connector), not Auto Loader (files) and not JDBC in a notebook.
+
+#### Figure 2 — Lakeflow Connect — how a SaaS connector pipeline runs
+
+![Pipeline orchestration diagram for SaaS connectors](https://docs.databricks.com/aws/en/assets/images/saas-connector-orchestration-18ab6ef96dab616bb8d5bfb122f33bd9.png)
+
+*Source: [Databricks docs — ingestion/lakeflow-connect](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/)*
+
+**How to read it, step by step**
+
+1. A **connection** in Unity Catalog stores the SaaS credentials (OAuth).
+2. An **ingestion pipeline** calls the SaaS API and writes **streaming tables** in a destination catalog/schema.
+3. A **job** (schedule) triggers the pipeline; each run pulls only new/changed records.
+
+**What it means for you:** For SaaS sources there is no gateway — the pipeline talks to the vendor API directly on serverless compute.
+
+**Exam angle:** Associate §2: SaaS connector = connection + ingestion pipeline (+ schedule).
+
+#### Figure 3 — Lakeflow Connect — how a database connector runs (gateway + pipeline)
+
+![Pipeline orchestration diagram for database connectors](https://docs.databricks.com/aws/en/assets/images/database-connector-orchestration-d6d9fba6b1a6b61da413e0d800334d40.png)
+
+*Source: [Databricks docs — ingestion/lakeflow-connect](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/)*
+
+**How to read it, step by step**
+
+1. An **ingestion gateway** runs **continuously** as its own task on classic compute near the database; it reads the change log (CDC) and snapshots.
+2. It stages changes in a Unity Catalog **volume**.
+3. A separate **ingestion pipeline** (scheduled, serverless) applies the staged changes to destination **streaming tables**.
+
+**What it means for you:** Two parts because the database must be read continuously (so no changes are lost from its log) while applying changes can be batched to save cost.
+
+**Exam angle:** Associate §2 / Professional §2: database connectors need a **gateway** (always-on) + **ingestion pipeline**; the source must have CDC/change tracking enabled.
+
+#### Figure 4 — Layers of the ingestion/ETL stack — from fully managed to fully custom
+
+![ETL stack diagram](https://docs.databricks.com/aws/en/assets/images/etl-stack-2654dc0593041b5291eb7434683080c6.png)
+
+*Source: [Databricks docs — ingestion](https://docs.databricks.com/aws/en/ingestion/)*
+
+**How to read it, step by step**
+
+1. **Top (most managed):** Lakeflow Connect managed connectors — point-and-click, Databricks runs it.
+2. **Middle:** declarative pipelines (Lakeflow Spark Declarative Pipelines) with Auto Loader / streaming tables — you write the *what*, the engine handles the *how*.
+3. **Bottom (most control):** Structured Streaming and Spark code in jobs — you manage checkpoints, retries, scaling.
+
+**What it means for you:** Pick the highest layer that does the job: less code, fewer failure modes, less ops. Drop down a layer only for custom logic the higher one cannot express.
+
+**Exam angle:** Associate §2 / Professional §2: *"minimal operational overhead"* points up the stack; *"custom sink / foreachBatch / fine control"* points down.
+<!-- visuals:end -->
+
 ### Use Cases
 
 - Salesforce Accounts/Opportunities every 30 min into `bronze_crm` → managed connector.
@@ -2586,6 +3721,28 @@ volume → Auto Loader, and a JDBC read of a public dataset if reachable. See
 ## Change Data Feed (CDF), UniForm & Apache Iceberg on Databricks
 
 > **Appears in:** [Professional](README.md) Sections 5.4 (Change Data Feed), 2.1–2.2 (Iceberg sources/targets), 9.1 (Delta/Iceberg layouts) · [Associate](../data-engineer-associate/README.md) (awareness)
+
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Parquet** | A columnar file format (stores data column by column, compressed). | Fast analytics — queries read only the columns they need. Delta tables are made of Parquet files. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **AUTO CDC / APPLY CHANGES** | Pipeline API that applies a CDC feed to a target table in the correct order (`SEQUENCE BY`). | Builds SCD Type 1 or Type 2 tables without hand-written MERGE logic. |
+| **MERGE** | SQL upsert: update matching rows, insert new ones (and optionally delete) in one atomic command. | Applying changes or deduplicating into a target table. |
+| **Audit log** | Records of who did what and when (`system.access.audit`). | Security investigations and compliance. |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+<!-- terms:end -->
 
 ### Definition
 
@@ -2678,6 +3835,64 @@ flowchart LR
     FB --> G[(gold.order_status)]
 ```
 
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Reference flow — streaming and change data capture (CDC)
+
+![Spark Structured Streaming architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-streaming-cdc-05188366dc97a320f5318faacfaf0b1c.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#streaming-and-change-data-capture-cdc](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#streaming-and-change-data-capture-cdc)*
+
+**How to read it, step by step**
+
+1. **Left: message queues/streams** — Apache Kafka (or Amazon MSK) and Amazon Kinesis carry events (clicks, IoT readings) and database change events (CDC).
+2. **Structured Streaming** (the streaming engine inside Spark, used by both notebooks and Lakeflow pipelines) reads the stream continuously or in micro-batches.
+3. **CDC data** flows into **AUTO CDC** (formerly APPLY CHANGES) in a pipeline, which applies inserts/updates/deletes in the right order to a target table (SCD type 1 or 2).
+4. **Delta tables in Unity Catalog** are the sink; they are immediately queryable by SQL/BI and can themselves be read as a stream by the next layer.
+
+**What it means for you:** Streaming on Databricks is "the same tables, updated continuously". A Delta table can be both a streaming *sink* and a streaming *source*, which is how bronze → silver → gold stays incremental.
+
+**Exam angle:** Professional §2–3: Kafka/Kinesis → Structured Streaming; ordered upserts from a change feed → AUTO CDC (`SEQUENCE BY`), SCD Type 2 → `STORED AS SCD TYPE 2`.
+
+#### Figure 2 — Recommended: delete in source and target, read with skipChangeCommits
+
+![Record deletion method that uses skipChangeCommits](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-streaming-update-76972933f9b61e77e8c1ce96c8974caf.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Delete the user's rows from the **source** table and from the **streaming target** table directly.
+2. Set `skipChangeCommits = true` on the streaming read so the stream ignores commits that only update/delete existing rows.
+3. Order matters: delete downstream copies too, otherwise the target still holds the person's data.
+4. After deleting, run **VACUUM** on each table so the old data files containing the rows are physically removed.
+
+**What it means for you:** The stream keeps running uninterrupted; deletes are applied explicitly on both sides — the recommended approach when you can't afford to reprocess everything.
+
+**Exam angle:** Professional §6: **skipChangeCommits** ignores non-append commits in a streaming source.
+
+#### Figure 3 — The Data Intelligence Platform — layers at a glance
+
+![Databricks Data Intelligence Platform](https://docs.databricks.com/aws/en/assets/images/data_intelligence_engine-5293849e711ddffe8e6e86418e36ae31.png)
+
+*Source: [Databricks docs — introduction](https://docs.databricks.com/aws/en/introduction/)*
+
+**How to read it, step by step**
+
+1. **Bottom layer:** your cloud account's storage and security — Databricks runs on top of *your* AWS, it doesn't own your data.
+2. **Open storage format:** Delta Lake (with UniForm/Iceberg compatibility) keeps data readable by any engine.
+3. **Governance:** Unity Catalog — one place for access control, lineage, quality, discovery.
+4. **Data Intelligence Engine:** AI that understands *your* data's semantics — powers predictive optimization, the Assistant, Genie natural-language querying, smart search.
+5. **Top: workloads** — ETL & pipelines, orchestration, data warehousing, real-time, data science & AI.
+
+**What it means for you:** "Data Intelligence" = the platform uses AI on its own metadata (usage, lineage, comments) to tune and explain your data. For a data engineer this shows up as features you *don't* have to do manually (auto-optimization, auto-tuned warehouses, AI-generated comments).
+
+**Exam angle:** Associate §1.1: recognise the layers and that the platform integrates with the customer's cloud storage and security.
+<!-- visuals:end -->
+
 ### How It Works — UniForm & Iceberg
 
 ```mermaid
@@ -2750,6 +3965,29 @@ feed into a gold table with `foreachBatch` + `MERGE`. See
 
 > **Appears in:** [Professional](README.md) Sections 2.4 (OpenSharing D2D and Databricks-to-Open; Clean Rooms) and 2.5 (Lakehouse Federation with UC permissions and connection credentials)
 > *Formerly known as: Delta Sharing (renamed/evolved into **OpenSharing** in June 2026)*
+
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **OpenSharing (Delta Sharing)** | An open protocol for sharing live tables with other organizations without copying them. | Partners read current data directly; you can revoke access any time. |
+| **Lakehouse** | Data-lake storage + warehouse reliability (via Delta Lake) + one governance layer (Unity Catalog). | One copy of data serving BI, data engineering and AI together. |
+| **Federation** | Querying data that lives in another system (Postgres, Snowflake, Glue) through Unity Catalog without copying it. | Quick access and governance over external data, no pipeline needed. |
+| **Clean room** | A secure space where organizations run approved analysis on combined data without seeing each other's raw rows. | Privacy-safe collaboration (e.g. ad measurement). |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Metastore** | The top-level Unity Catalog container for one region; holds catalogs. | Workspaces in a region attach to it so they share the same governed data. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Secret** | A securely stored value (password, token) read in code with `dbutils.secrets.get`. | Keeps credentials out of code and logs. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Securable** | Any object you can grant permissions on (catalog, schema, table, volume, function…). | The things access control applies to. |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+<!-- terms:end -->
 
 ### Definition
 
@@ -2882,6 +4120,92 @@ Built on OpenSharing + serverless compute; each collaborator adds assets and app
 runs produce **output tables** visible to designated parties. Collaborators don't need to be on the
 same cloud.
 
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Reference flow — sharing with third-party tools (OpenSharing open protocol)
+
+![Enterprise data sharing reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-3p-sharing-8de9563e6906406c04b83341104fd90f.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#share-data-with-3rd-party-tools](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#share-data-with-3rd-party-tools)*
+
+**How to read it, step by step**
+
+1. The **provider** creates a **share** in Unity Catalog containing tables/views.
+2. A **recipient** outside Databricks gets a credential file/token (open sharing).
+3. Their tool (pandas, Spark, Power BI, Tableau…) reads the data **directly from the provider's object storage** through the OpenSharing server — no copy, no export.
+
+**What it means for you:** Sharing without copying means the consumer always sees current data and the provider keeps control (revoke the recipient → access ends).
+
+**Exam angle:** Associate §7 / Professional §6–7: share with a partner *not* on Databricks → **open sharing** (token). Delta Sharing was renamed **OpenSharing**.
+
+#### Figure 2 — Reference flow — Databricks-to-Databricks sharing
+
+![Consume shared data from Databricks for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-d2d-sharing-c6f63bc6e5f9e0a005d4e57f619cba31.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#consume-shared-data-from-databricks](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#consume-shared-data-from-databricks)*
+
+**How to read it, step by step**
+
+1. Provider and recipient are both Unity Catalog-enabled workspaces — possibly different accounts, regions or clouds.
+2. The recipient is identified by its **metastore sharing identifier** (no token file).
+3. The recipient mounts the share as a **catalog** and queries it like local tables; notebooks, volumes and models can be shared too.
+
+**What it means for you:** D2D sharing is the most secure form: identity-based, auditable on both sides, and supports more asset types.
+
+**Exam angle:** Exam keyword: *"recipient also uses Databricks with Unity Catalog"* → **Databricks-to-Databricks** sharing (sharing identifier), and cross-region sharing may incur egress cost.
+
+#### Figure 3 — How a Databricks Clean Room works
+
+![Clean rooms simple architecture and flow, with output tables](https://docs.databricks.com/aws/en/assets/images/clean-rooms-flow-output-e68cf079658e82c4fee80501d998a4ce.png)
+
+*Source: [Databricks docs — clean-rooms](https://docs.databricks.com/aws/en/clean-rooms/)*
+
+**How to read it, step by step**
+
+1. Two (or more) **collaborators** each add their own data assets to a shared **clean room** — neither sees the other's raw rows.
+2. Approved **notebooks** run inside the clean room on serverless compute against the combined data.
+3. Results are written to **output tables** that are shared back only to the designated collaborator.
+
+**What it means for you:** Clean rooms answer *"we want to join our customer lists to measure overlap, but neither side may see the other's data"* — privacy-safe collaboration built on OpenSharing.
+
+**Exam angle:** Associate §7 / Professional §6: privacy-preserving joint analysis → **Clean Rooms**; plain read-only distribution → **OpenSharing**.
+
+#### Figure 4 — Reference flow — Lakehouse Federation (query in place)
+
+![Lakehouse federation reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-lh-federation-61f3ad4b493bfa2a733bd4ad8f875060.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#lakehouse-federation](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#lakehouse-federation)*
+
+**How to read it, step by step**
+
+1. **External databases** (MySQL, PostgreSQL, Amazon Redshift, Snowflake…) stay where they are.
+2. A **connection** (stored credentials) and a **foreign catalog** in Unity Catalog mirror their databases/tables as read-only objects.
+3. Queries from SQL warehouses or notebooks are **pushed down** to the external system where possible; results come back without an ETL copy.
+
+**What it means for you:** Federation is for *exploration, occasional joins and migration* — no pipeline to build. For heavy, repeated analytics you still ingest the data (Lakeflow Connect) so it runs at lakehouse speed.
+
+**Exam angle:** Associate §7 / Professional §7: *"query a Postgres table from Databricks without copying it, governed by Unity Catalog"* → **Lakehouse Federation** (CREATE CONNECTION + CREATE FOREIGN CATALOG).
+
+#### Figure 5 — Reference flow — catalog federation (Hive Metastore / AWS Glue)
+
+![Catalog federation reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-cat-federation-d40d2234423c48e8f3025c65b96ba429.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#catalog-federation](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#catalog-federation)*
+
+**How to read it, step by step**
+
+1. **External catalogs** (a legacy Hive Metastore or the AWS Glue Data Catalog) already describe tables in S3.
+2. **Catalog federation** exposes them as a foreign catalog in Unity Catalog; Databricks reads the files directly from object storage (no query pushdown to another engine).
+3. Unity Catalog permissions and lineage now apply on top — a common step in migrating to Unity Catalog.
+
+**What it means for you:** Lets you govern and query tables registered elsewhere while you migrate, instead of a big-bang move.
+
+**Exam angle:** Recognise the difference: **query federation** pushes queries to another database; **catalog federation** reads files described by another catalog.
+<!-- visuals:end -->
+
 ### Use Cases
 
 | Scenario | Tool |
@@ -2937,6 +4261,29 @@ sources; walk through the SQL in a notebook against your own catalog and read th
 joins, aggregations at scale; semi-structured data with VARIANT; AI-powered enrichment; and
 quality enforcement with expectations?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **VARIANT** | A column type that stores semi-structured JSON efficiently. | Ingest JSON with changing shape without breaking the schema; query fields with `:` paths. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Skew** | When one key/partition has far more data than the others, so one task runs much longer. | Explains "99% done, one task still running". Fixed with AQE skew handling, salting or broadcasting. |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **AQE** | Adaptive Query Execution — Spark re-plans a query while it runs, using real data sizes. | Automatically fixes skewed joins, merges tiny partitions and switches to broadcast joins. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Broadcast join** | Sending a small table to every worker so a join needs no shuffle of the big table. | Makes joins of big-with-small tables much faster. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **AI Functions** | SQL functions that call large language models (e.g. `ai_query`, `ai_classify`, `ai_summarize`). | Enriching text data inside pipelines and queries. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 These are the transformation tools beyond the Associate basics. At scale, a window without a
@@ -2956,6 +4303,62 @@ Docs: [`dataframe-api-and-spark-sql.md`](../../01-databricks-fundamentals/spark/
 [`performance-tuning-and-spark-ui.md`](../../01-databricks-fundamentals/spark/performance-tuning-and-spark-ui.md) ·
 [`semi-structured-variant-and-ai-functions.md`](../../01-databricks-fundamentals/advanced/semi-structured-variant-and-ai-functions.md) ·
 [`data-quality-expectations.md`](../../01-databricks-fundamentals/pipelines/data-quality-expectations.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Watermark in update mode
+
+![Watermarking in update mode](https://spark.apache.org/docs/latest/img/structured-streaming-watermark-update-mode.png)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. **Watermark = max event time seen − threshold** (dashed line), recalculated each trigger.
+2. Late events *above* the watermark still update their window; events *below* it are dropped.
+3. In update mode, changed window counts are emitted each trigger.
+4. Example: threshold 10 min; max event time seen 12:21 → watermark 12:11; a late event at 12:04 for window 12:00–12:10 is dropped, one at 12:13 is accepted.
+
+**What it means for you:** The watermark trades completeness for bounded state/memory. In update mode results can be revised every trigger until the watermark passes the window.
+
+**Exam angle:** Professional §3: `withWatermark('event_time', '10 minutes')` bounds state for aggregations and stream-stream joins.
+
+#### Figure 2 — Tumbling vs sliding vs session windows
+
+![Types of time windows](https://spark.apache.org/docs/latest/img/structured-streaming-time-window-types.jpg)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. **Tumbling:** fixed size, no overlap (each event in exactly one window).
+2. **Sliding:** fixed size, overlapping (an event can be in several).
+3. **Session:** dynamic size — a window stays open while events keep arriving within a gap.
+
+**What it means for you:** Pick by question: hourly totals → tumbling; moving average → sliding; user visits → session.
+
+**Exam angle:** Professional §3: `window()` vs `session_window()`.
+
+#### Figure 3 — Reference flow — streaming and change data capture (CDC)
+
+![Spark Structured Streaming architecture on Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-streaming-cdc-05188366dc97a320f5318faacfaf0b1c.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#streaming-and-change-data-capture-cdc](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#streaming-and-change-data-capture-cdc)*
+
+**How to read it, step by step**
+
+1. **Left: message queues/streams** — Apache Kafka (or Amazon MSK) and Amazon Kinesis carry events (clicks, IoT readings) and database change events (CDC).
+2. **Structured Streaming** (the streaming engine inside Spark, used by both notebooks and Lakeflow pipelines) reads the stream continuously or in micro-batches.
+3. **CDC data** flows into **AUTO CDC** (formerly APPLY CHANGES) in a pipeline, which applies inserts/updates/deletes in the right order to a target table (SCD type 1 or 2).
+4. **Delta tables in Unity Catalog** are the sink; they are immediately queryable by SQL/BI and can themselves be read as a stream by the next layer.
+
+**What it means for you:** Streaming on Databricks is "the same tables, updated continuously". A Delta table can be both a streaming *sink* and a streaming *source*, which is how bronze → silver → gold stays incremental.
+
+**Exam angle:** Professional §2–3: Kafka/Kinesis → Structured Streaming; ordered upserts from a change feed → AUTO CDC (`SEQUENCE BY`), SCD Type 2 → `STORED AS SCD TYPE 2`.
+<!-- visuals:end -->
 
 ### 3.1 — Window functions, joins, aggregations at scale
 
@@ -3081,6 +4484,23 @@ Labs: [`labs.md`](domain-3-data-manipulation/labs.md) · Practice: [`../practice
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 3.1–3.4 (clean bronze→silver, joins/unions, column/row manipulation, explode, dedupe, aggregations) · [Professional](README.md) Section 3.1 (window functions, joins, aggregations at scale), 1.11 (`DataFrame.transform`)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **VARIANT** | A column type that stores semi-structured JSON efficiently. | Ingest JSON with changing shape without breaking the schema; query fields with `:` paths. |
+| **Skew** | When one key/partition has far more data than the others, so one task runs much longer. | Explains "99% done, one task still running". Fixed with AQE skew handling, salting or broadcasting. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+<!-- terms:end -->
+
 ### Definition
 
 A **DataFrame** is a distributed table with named, typed columns. You manipulate it with the
@@ -3103,6 +4523,44 @@ flowchart LR
     C4 --> C5["validate<br/>(filters / expectations)"]
     C5 --> S[(silver.orders)]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Spark UI — SQL / DataFrame tab
+
+![Spark UI SQL tab](https://spark.apache.org/docs/latest/img/webui-sql-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Lists every SQL/DataFrame query with duration and the jobs it triggered.
+2. Each row: query description, submitted time, duration and the job IDs it ran.
+3. Click a query to open its **plan visualization** with per-operator metrics.
+
+**What it means for you:** Maps *your query* (rather than a job number) to its execution — the best entry point for DataFrame/SQL performance work.
+
+**Exam angle:** Professional §5.
+
+#### Figure 2 — Spark UI — physical plan with per-operator metrics
+
+![Spark UI SQL plan visualization](https://spark.apache.org/docs/latest/img/webui-sql-dag.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Boxes are operators (Scan, Filter, Exchange = shuffle, SortMergeJoin/BroadcastHashJoin, HashAggregate).
+2. Each box shows rows output, time, data size, spill.
+3. **Exchange** nodes are shuffles; **BroadcastExchange** means a small table was sent to every executor.
+
+**What it means for you:** Read bottom-up: where do row counts explode (bad join) or stay high after a filter (no pruning)?
+
+**Exam angle:** Professional §5: identify join strategy and pushed-down filters from the plan (`EXPLAIN` gives the same in text).
+<!-- visuals:end -->
 
 ### Code You Should Recognize
 
@@ -3302,6 +4760,28 @@ aggregate — see [Associate Domain 3 labs](../data-engineer-associate/domain-3-
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 2.7 (ingest JSON/nested data), 3.3 (explode arrays) · [Professional](README.md) Sections **3.2** (VARIANT, `parse_json`, `variant_get`), **3.3** (AI functions incl. `ai_query` for enrichment and classification in pipelines), 6.4 (PII masking)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **VARIANT** | A column type that stores semi-structured JSON efficiently. | Ingest JSON with changing shape without breaking the schema; query fields with `:` paths. |
+| **AI Functions** | SQL functions that call large language models (e.g. `ai_query`, `ai_classify`, `ai_summarize`). | Enriching text data inside pipelines and queries. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+<!-- terms:end -->
+
 ### Definition
 
 - **Semi-structured data** has structure that varies by record (JSON events with optional/nested
@@ -3328,6 +4808,44 @@ flowchart LR
     V -->|"v:user.id::int<br/>variant_get(v,'$.user.id','int')"| Q[Typed columns in silver]
     V -->|"schema drift: new keys<br/>just appear"| Q
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Choosing an AI Function — task-specific vs ai_query
+
+![Decision tree for task-specific AI functions and ai_query](https://docs.databricks.com/aws/en/assets/images/ai-function-decision-tree-bf7fdb678c63687921a43d6d73d59725.svg)
+
+*Source: [Databricks docs — large-language-models/ai-functions](https://docs.databricks.com/aws/en/large-language-models/ai-functions)*
+
+**How to read it, step by step**
+
+1. Is your task a common one (classify, extract, summarize, translate, sentiment, mask, fix grammar)? → use the **task-specific function** (`ai_classify`, `ai_extract`, `ai_summarize`, `ai_translate`, `ai_analyze_sentiment`, `ai_mask`…).
+2. Need a custom prompt, a specific model, or structured output? → **`ai_query`** with a model endpoint.
+3. Both run in SQL/pipelines over whole tables (batch inference) on Databricks-hosted models.
+
+**What it means for you:** LLMs become a SQL function you apply to a column, so enrichment (sentiment, categories, extracted fields) becomes just another pipeline step.
+
+**Exam angle:** Associate §3 / Professional §3: enrich text columns in SQL with AI Functions; `ai_query` for custom prompts/models.
+
+#### Figure 2 — Reference flow — agent (GenAI) applications
+
+![AI application reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-ai-agent-b4a4b90b6e8f613bf386acb8a6e21c52.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#agent-applications](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#agent-applications)*
+
+**How to read it, step by step**
+
+1. **Data side:** documents and tables are prepared by pipelines and indexed in **Vector Search** (a search index over embeddings — numeric representations of meaning).
+2. **Agent side:** an agent (built with Agent Bricks / the agent framework) retrieves from Vector Search and tables, calls an LLM through **AI Gateway**, and is deployed with **Model Serving**.
+3. **Governance:** Unity Catalog governs the source tables, indexes, functions (tools) and the model.
+
+**What it means for you:** GenAI apps are only as good as the governed, fresh data behind them — a pipeline problem. The engineer's job is the left half of this picture.
+
+**Exam angle:** Context only; the DE exams test AI Functions (`ai_query`, `ai_classify`…) inside SQL pipelines, not agent building.
+<!-- visuals:end -->
 
 ### Key Concepts & Code
 
@@ -3477,6 +4995,23 @@ endpoints with limits). See [Professional Domain 3 labs](domain-3-data-manipulat
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Section 3.7 (data quality checks and validation rules for Silver and Gold) · [Professional](README.md) Sections 3.4 (expectations to quarantine, drop, or fail), 4.3 (event log quality metrics), 4.4 (alerts)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Lakehouse** | Data-lake storage + warehouse reliability (via Delta Lake) + one governance layer (Unity Catalog). | One copy of data serving BI, data engineering and AI together. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+<!-- terms:end -->
+
 ### Definition
 
 **Expectations** are named data-quality rules (SQL boolean expressions) declared on pipeline
@@ -3503,6 +5038,62 @@ flowchart LR
     E3 -->|fail| STOP[🛑 update fails, transaction rolled back]
     M[(event log: per-expectation<br/>passed / failed counts)] -.-> E1 & E2 & E3
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Expectations in the pipeline graph
+
+![Pipeline expectations flow graph](https://docs.databricks.com/aws/en/assets/images/flow-graph-c2f8bac291da88399a8d8d13296b7c38.png)
+
+*Source: [Databricks docs — ldp/expectations](https://docs.databricks.com/aws/en/ldp/expectations)*
+
+**How to read it, step by step**
+
+1. Each dataset node in the pipeline graph shows its **expectations** (data-quality constraints).
+2. Selecting a dataset shows **records passed / failed** per expectation in the data quality tab.
+3. The **data quality** panel shows, per expectation: name, constraint, action (warn/drop/fail), **records passed**, **records failed**, and % failed.
+4. The same numbers are stored in the pipeline **event log** (`flow_progress` events → `details:flow_progress.data_quality.expectations`) so you can chart them over time.
+
+**What it means for you:** Quality rules live next to the transformation and are measured on every update — visible data quality instead of a separate test suite that nobody runs. Because metrics land in the event log, you can alert when the failure rate jumps.
+
+**Exam angle:** Associate §3: `CONSTRAINT name EXPECT (cond)` = warn (keep row, count failure).
+
+#### Figure 2 — When an expectation fails the update — ON VIOLATION FAIL UPDATE
+
+![Pipeline flow failure explanation graph](https://docs.databricks.com/aws/en/assets/images/flow-failure-bc56274739638e71c067e8740b190909.png)
+
+*Source: [Databricks docs — ldp/expectations](https://docs.databricks.com/aws/en/ldp/expectations)*
+
+**How to read it, step by step**
+
+1. An expectation declared with `ON VIOLATION FAIL UPDATE` stops the flow at the first bad record.
+2. The update fails, the transaction is rolled back, and the error names the expectation and record.
+3. Because pipeline updates are transactional, **no partial data** from that update is committed.
+4. Fix the data or the rule, then re-run the update (or full refresh the table if needed).
+
+**What it means for you:** Use FAIL for invariants that must never break (e.g. primary key not null, amounts never negative in a finance table) — bad data never lands, at the cost of the pipeline stopping until someone acts.
+
+**Exam angle:** Associate §3: three actions — **warn** (default, keep), **DROP ROW** (discard), **FAIL UPDATE** (stop).
+
+#### Figure 3 — Multiple expectations on one dataset
+
+![Pipeline with multiple expectations flow graph](https://docs.databricks.com/aws/en/assets/images/multiple-expectations-e760f5dee94c9619be11e355f3b3dc17.png)
+
+*Source: [Databricks docs — ldp/expectations](https://docs.databricks.com/aws/en/ldp/expectations)*
+
+**How to read it, step by step**
+
+1. A dataset can carry several expectations, each with its own action.
+2. In Python, `@dp.expect_all`, `@dp.expect_all_or_drop`, `@dp.expect_all_or_fail` take a dict of rules.
+3. Metrics are reported per expectation.
+
+**What it means for you:** Group related rules; quarantine pattern = one table keeps valid rows (`expect_all_or_drop`), another keeps the inverse for review.
+
+**Exam angle:** Professional §3: quarantine invalid records rather than silently dropping them when auditability matters.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -3622,6 +5213,29 @@ data-quality tab and the event log; implement the quarantine table. See
 your workloads — using system tables, APIs/CLI/SDK, pipeline event logs, Lakehouse alerts, and the
 Jobs UI/API — and alert the right people automatically?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Audit log** | Records of who did what and when (`system.access.audit`). | Security investigations and compliance. |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Lakehouse** | Data-lake storage + warehouse reliability (via Delta Lake) + one governance layer (Unity Catalog). | One copy of data serving BI, data engineering and AI together. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **DBU** | Databricks Unit — Databricks' billing unit of processing per hour; each compute type has its own DBU price. | Estimating and comparing cost: total cost = DBUs used × DBU price (+ the cloud VM cost on classic compute). |
+| **Auto-termination** | A setting that shuts a cluster down after N idle minutes. | Stops you paying for a cluster nobody is using. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **Lineage** | An automatic record of which tables, columns, jobs and notebooks data flowed through. | Impact analysis, debugging bad data, compliance audits. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 Production means someone notices problems before the CEO does. Each objective is one observability
@@ -3640,6 +5254,62 @@ Docs: [`system-tables.md`](../../01-databricks-fundamentals/observability/system
 [`monitoring-alerts-and-event-logs.md`](../../01-databricks-fundamentals/observability/monitoring-alerts-and-event-logs.md) ·
 [`cli-sdk-rest-api.md`](../../01-databricks-fundamentals/devops/cli-sdk-rest-api.md) ·
 [`lakeflow-jobs.md`](../../01-databricks-fundamentals/orchestration/lakeflow-jobs.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — System tables — how they join together
+
+![Entity relationship diagram of the Databricks system tables](https://docs.databricks.com/aws/en/assets/images/system-tables-erd-690b80220d077015a023f90d59ff7560.svg)
+
+*Source: [Databricks docs — admin/system-tables](https://docs.databricks.com/aws/en/admin/system-tables/)*
+
+**How to read it, step by step**
+
+1. Each box is a system table in the `system` catalog, grouped by schema: `billing`, `access`, `compute`, `lakeflow`, `query`, `storage`…
+2. Lines show the **keys** you join on — e.g. `billing.usage.usage_metadata.job_id` → `lakeflow.jobs.job_id`, `cluster_id` → `compute.clusters`, `warehouse_id` → `compute.warehouses`.
+3. Primary/foreign keys tell you the grain of each table (one row per usage record, per job run, per query…).
+
+**What it means for you:** System tables are Databricks' own operational data as Delta tables. The ERD is your map for answering *"which job cost the most last month?"* (billing.usage ⨝ list_prices ⨝ lakeflow.jobs).
+
+**Exam angle:** Associate §6 / Professional §4–5: cost → `system.billing.usage` + `list_prices`; audit → `system.access.audit`; lineage → `system.access.*_lineage`; job runs → `system.lakeflow.*`.
+
+#### Figure 2 — Spark UI — Structured Streaming query statistics
+
+![Structured Streaming query statistics](https://spark.apache.org/docs/latest/img/webui-structured-streaming-detail.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Charts: **input rate** (rows/s arriving), **process rate** (rows/s processed), **batch duration**, input rows per batch.
+2. If input rate stays above process rate, the query **falls behind** (growing backlog).
+3. **Batch duration** close to or above the trigger interval means each micro-batch takes longer than the time between batches — the stream will lag.
+4. **State rows / memory** charts (for stateful queries) show whether state is bounded by a watermark or growing forever.
+
+**What it means for you:** The health check for a stream: process rate must keep up with input rate, and state must stay bounded.
+
+**Exam angle:** Professional §4: monitor streaming lag (also via `StreamingQueryListener` / pipeline event log).
+
+#### Figure 3 — Runs tab — job and pipeline runs together
+
+![Unified runs list](https://docs.databricks.com/aws/en/assets/images/runs-list-unified-4936fbdcf5e61b3d11a0055a02d765e6.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. The **Runs** tab combines job runs and pipeline updates.
+2. Filters at the top (status, time, job), a graph of runs over time, and the run list below.
+3. Each run row links to the run's graph, output and logs.
+4. The graph above the list summarises status over the chosen time range.
+
+**What it means for you:** One place to spot failure spikes across everything that is scheduled — both Lakeflow Jobs runs and pipeline updates — instead of checking jobs one by one.
+
+**Exam angle:** Associate §6: monitor runs and identify failures.
+<!-- visuals:end -->
 
 ### Which surface answers which question?
 
@@ -3739,6 +5409,29 @@ Labs: [`labs.md`](domain-4-monitoring-and-alerting/labs.md) · Practice: [`../pr
 
 > **Appears in:** [Professional](README.md) Sections **4.1** (system tables: billing, compute, access, lakeflow for cost, audit, workload monitoring), 8.1 (diagnostics) · [Associate](../data-engineer-associate/README.md) Section 6.1 (run-time trends — awareness)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Audit log** | Records of who did what and when (`system.access.audit`). | Security investigations and compliance. |
+| **Lineage** | An automatic record of which tables, columns, jobs and notebooks data flowed through. | Impact analysis, debugging bad data, compliance audits. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Predictive optimization** | Databricks automatically running OPTIMIZE, VACUUM and statistics collection on Unity Catalog managed tables. | No maintenance jobs to schedule; tables stay fast and cheap. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **DBU** | Databricks Unit — Databricks' billing unit of processing per hour; each compute type has its own DBU price. | Estimating and comparing cost: total cost = DBUs used × DBU price (+ the cloud VM cost on classic compute). |
+| **Databricks Runtime (DBR)** | The pre-built software image a cluster boots with: Spark, Delta Lake, Python, libraries, all versioned together. | Guarantees the same versions every run. Pick an LTS (long-term support) version for production. |
+| **Auto-termination** | A setting that shuts a cluster down after N idle minutes. | Stops you paying for a cluster nobody is using. |
+<!-- terms:end -->
+
 ### Definition
 
 **System tables** are Databricks-hosted, read-only Delta tables in the **`system` catalog** that
@@ -3768,6 +5461,44 @@ flowchart LR
 Admins enable system schemas and grant access (e.g. `GRANT USE SCHEMA, SELECT ON SCHEMA
 system.billing TO finops`). Data typically lands with a delay (minutes to hours) and is retained
 for a fixed period (often ~1 year for many tables).
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — System tables — how they join together
+
+![Entity relationship diagram of the Databricks system tables](https://docs.databricks.com/aws/en/assets/images/system-tables-erd-690b80220d077015a023f90d59ff7560.svg)
+
+*Source: [Databricks docs — admin/system-tables](https://docs.databricks.com/aws/en/admin/system-tables/)*
+
+**How to read it, step by step**
+
+1. Each box is a system table in the `system` catalog, grouped by schema: `billing`, `access`, `compute`, `lakeflow`, `query`, `storage`…
+2. Lines show the **keys** you join on — e.g. `billing.usage.usage_metadata.job_id` → `lakeflow.jobs.job_id`, `cluster_id` → `compute.clusters`, `warehouse_id` → `compute.warehouses`.
+3. Primary/foreign keys tell you the grain of each table (one row per usage record, per job run, per query…).
+
+**What it means for you:** System tables are Databricks' own operational data as Delta tables. The ERD is your map for answering *"which job cost the most last month?"* (billing.usage ⨝ list_prices ⨝ lakeflow.jobs).
+
+**Exam angle:** Associate §6 / Professional §4–5: cost → `system.billing.usage` + `list_prices`; audit → `system.access.audit`; lineage → `system.access.*_lineage`; job runs → `system.lakeflow.*`.
+
+#### Figure 2 — Predictive optimization in a table's History tab
+
+![Catalog Explorer History tab with run-type dropdown showing automatic runs and a skipped VACUUM](https://docs.databricks.com/aws/en/assets/images/po-skip-reasons-run-type-dropdown-690fd44f570ac1a502d866351e6d611f.png)
+
+*Source: [Databricks docs — optimizations/predictive-optimization](https://docs.databricks.com/aws/en/optimizations/predictive-optimization)*
+
+**How to read it, step by step**
+
+1. In **Catalog Explorer → table → History**, the run-type dropdown filters **All runs / Automatic runs / Manual runs**.
+2. *Automatic runs* are operations predictive optimization performed for you (OPTIMIZE, VACUUM, ANALYZE).
+3. A row marked **Not applied** in the *Operation* column means predictive optimization evaluated the table but skipped the operation.
+
+**What it means for you:** Predictive optimization removes the chore of scheduling OPTIMIZE/VACUUM jobs on Unity Catalog **managed** tables; the History tab is how you audit what it did.
+
+**Exam angle:** Professional §5: predictive optimization = **managed tables only**, runs on serverless, enabled at account/catalog/schema level; check `system.storage.predictive_optimization_operations_history`.
+<!-- visuals:end -->
 
 ### Key Concepts — the tables you must know
 
@@ -3873,6 +5604,29 @@ build a small AI/BI dashboard, and add an alert on daily DBUs. See
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 6.1 (run history trends vs baselines), 6.2 (Jobs UI: statuses, task graph, upstream blockers, run times, failure rates) · [Professional](README.md) Sections 4.2–4.5 (APIs/CLI/SDK, event logs, lakehouse alerts, Jobs UI/API)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Lakehouse** | Data-lake storage + warehouse reliability (via Delta Lake) + one governance layer (Unity Catalog). | One copy of data serving BI, data engineering and AI together. |
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **Repair run** | Re-running only the failed tasks of a job run (and their dependents). | Recover quickly without redoing successful work. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **DAG** | Directed acyclic graph — boxes connected by one-way arrows with no loops. | Represents task dependencies in jobs, pipelines and Spark plans. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Spark UI** | The web pages showing what Spark did: jobs, stages, tasks, memory, shuffles. | Diagnosing slow or failing jobs (skew, spill, OOM). |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **Audit log** | Records of who did what and when (`system.access.audit`). | Security investigations and compliance. |
+<!-- terms:end -->
+
 ### Definition
 
 **Monitoring** is continuously observing the health of jobs, pipelines, data, and cost;
@@ -3913,6 +5667,112 @@ flowchart TB
     S --> SYS
     AL --> Out["Notify / trigger job branch"]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Finished runs graph (last 48 hours, by status)
+
+![Jobs finished runs count graph](https://docs.databricks.com/aws/en/assets/images/jobs-finished-runs-count-graph-53227e11e236134ca1af1086afc1d6d5.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Bars show runs completed per time bucket, colour-coded by result (succeeded, failed, etc.).
+2. Hover a bar to see the count per status at that time.
+3. Combine with the status filter to list only the failed runs from that spike.
+
+**What it means for you:** A cluster of failures at the same time is usually something systemic (a source outage, an expired credential or token, a quota limit) rather than one bad job — investigate the shared dependency first.
+
+**Exam angle:** Context for monitoring questions.
+
+#### Figure 2 — Runs list — 60 days of history
+
+![Runs list](https://docs.databricks.com/aws/en/assets/images/job-runs-list-7b350f76a76766c923946e10233cf42a.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Each row: start time, job, **trigger** (schedule, file arrival, manual, continuous), duration, status.
+2. Click a run to open its details and task outputs.
+3. Columns: start time, job/pipeline name, run ID, **trigger type**, duration, status, and who/what launched it.
+4. Filter by status = Failed to build a triage list; open a run to see the failing task's error and output.
+
+**What it means for you:** The UI keeps 60 days of run history. For longer-term analysis (SLA trends, average durations), query the `system.lakeflow.job_run_timeline` and `job_task_run_timeline` system tables.
+
+**Exam angle:** Professional §4: long-term run analytics → system tables.
+
+#### Figure 3 — List view of a run's tasks
+
+![Jobs list view](https://docs.databricks.com/aws/en/assets/images/jobs-list-view-ba297492289f531b0f4de578675fff74.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Table of tasks with status, type, resource (compute), duration and dependencies.
+2. Sort by duration to find the slowest task in the run.
+3. The resource column shows whether each task ran on serverless, job compute or a SQL warehouse.
+4. The dependency column lists each task's parents.
+
+**What it means for you:** A quick tabular way to compare task durations and compute choices inside one run — handy when the graph is too big to read.
+
+**Exam angle:** Context.
+
+#### Figure 4 — Spark UI — Structured Streaming query statistics
+
+![Structured Streaming query statistics](https://spark.apache.org/docs/latest/img/webui-structured-streaming-detail.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Charts: **input rate** (rows/s arriving), **process rate** (rows/s processed), **batch duration**, input rows per batch.
+2. If input rate stays above process rate, the query **falls behind** (growing backlog).
+3. **Batch duration** close to or above the trigger interval means each micro-batch takes longer than the time between batches — the stream will lag.
+4. **State rows / memory** charts (for stateful queries) show whether state is bounded by a watermark or growing forever.
+
+**What it means for you:** The health check for a stream: process rate must keep up with input rate, and state must stay bounded.
+
+**Exam angle:** Professional §4: monitor streaming lag (also via `StreamingQueryListener` / pipeline event log).
+
+#### Figure 5 — Expectations in the pipeline graph
+
+![Pipeline expectations flow graph](https://docs.databricks.com/aws/en/assets/images/flow-graph-c2f8bac291da88399a8d8d13296b7c38.png)
+
+*Source: [Databricks docs — ldp/expectations](https://docs.databricks.com/aws/en/ldp/expectations)*
+
+**How to read it, step by step**
+
+1. Each dataset node in the pipeline graph shows its **expectations** (data-quality constraints).
+2. Selecting a dataset shows **records passed / failed** per expectation in the data quality tab.
+3. The **data quality** panel shows, per expectation: name, constraint, action (warn/drop/fail), **records passed**, **records failed**, and % failed.
+4. The same numbers are stored in the pipeline **event log** (`flow_progress` events → `details:flow_progress.data_quality.expectations`) so you can chart them over time.
+
+**What it means for you:** Quality rules live next to the transformation and are measured on every update — visible data quality instead of a separate test suite that nobody runs. Because metrics land in the event log, you can alert when the failure rate jumps.
+
+**Exam angle:** Associate §3: `CONSTRAINT name EXPECT (cond)` = warn (keep row, count failure).
+
+#### Figure 6 — Query history — the query summary panel
+
+![Query execution summary simple view](https://docs.databricks.com/aws/en/assets/images/query-profile-summary-4e219e1124680c6f61b9a3bc426072c9.png)
+
+*Source: [Databricks docs — sql/user/queries/query-profile](https://docs.databricks.com/aws/en/sql/user/queries/query-profile)*
+
+**How to read it, step by step**
+
+1. Open **Query History**, click a query: the panel shows **status, duration, rows returned, bytes read**, and which **warehouse/compute** ran it.
+2. The time breakdown splits **scheduling / waiting for compute**, **optimizing**, and **executing** — tells you whether the problem is the query or a queue.
+3. Metrics such as *bytes read from cache* and *files/partitions pruned* show whether data skipping worked.
+
+**What it means for you:** First stop when "the dashboard is slow": is time spent queuing (scale the warehouse) or executing (fix the query/table layout)?
+
+**Exam angle:** Associate §6 / Professional §4–5: use **query history + query profile** to diagnose slow SQL; long queue time → increase warehouse size/max clusters.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -4039,6 +5899,29 @@ alert on a freshness query, and query a pipeline's event log. See
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Section 5.4 (CLI to validate, deploy, manage bundles and workspace assets in CI/CD) · [Professional](README.md) Sections 1.5 (create/automate jobs via UI, API, CLI), 4.2 (REST APIs, CLI, SDK to monitor jobs and pipelines), 4.5 (Jobs API)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Secret** | A securely stored value (password, token) read in code with `dbutils.secrets.get`. | Keeps credentials out of code and logs. |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Repair run** | Re-running only the failed tasks of a job run (and their dependents). | Recover quickly without redoing successful work. |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **DAG** | Directed acyclic graph — boxes connected by one-way arrows with no loops. | Represents task dependencies in jobs, pipelines and Spark plans. |
+<!-- terms:end -->
+
 ### Definition
 
 Three programmatic interfaces to the same platform:
@@ -4066,6 +5949,45 @@ flowchart LR
     REST --> WS[(Workspace resources)]
     Auth["Auth: OAuth (U2M for users, M2M for service principals),<br/>PAT (legacy), Azure/GCP native"] -.-> CLI & SDK & REST
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Development → CI/CD with Declarative Automation Bundles
+
+![Declarative Automation Bundles overview](https://docs.databricks.com/aws/en/assets/images/bundles-cicd-53be5f4860e8ebcedc2702f870290cda.png)
+
+*Source: [Databricks docs — dev-tools/bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/)*
+
+**How to read it, step by step**
+
+1. **Develop locally or in a workspace**: code + `databricks.yml` (the bundle definition: jobs, pipelines, targets).
+2. **Commit to Git**; a pull request triggers **CI** (e.g. GitHub Actions): `databricks bundle validate`, unit tests.
+3. **Deploy** with `databricks bundle deploy -t staging` then `-t prod` — the same definition, different **targets** (workspaces/variables).
+4. **Run** with `databricks bundle run <job>`; the deployed resources are owned by a service principal in prod.
+
+**What it means for you:** Bundles make jobs/pipelines *code*: reviewed, versioned, and promoted identically across environments — no clicking in the UI in production.
+
+**Exam angle:** Associate §5 / Professional §8: `databricks.yml`, targets (dev/staging/prod), `bundle validate/deploy/run`, `mode: development` prefixes resources and pauses schedules.
+
+#### Figure 2 — Databricks object hierarchy — account, workspaces and metastore
+
+![Databricks object hierarchy: account, workspaces, metastore](https://docs.databricks.com/aws/en/assets/images/object-hierarchy-966dee8fa239626134ed6b7278beab2c.png)
+
+*Source: [Databricks docs — getting-started/high-level-architecture](https://docs.databricks.com/aws/en/getting-started/high-level-architecture)*
+
+**How to read it, step by step**
+
+1. **Account** at the top: identities, billing, and Unity Catalog metastores are managed here.
+2. **Workspaces** belong to the account; several workspaces in the same region attach to the **same metastore**.
+3. The **metastore** contains catalogs → schemas → tables/views/volumes/functions/models, visible from every attached workspace (subject to grants and workspace bindings).
+
+**What it means for you:** Data governance lives at the *account* level, not inside one workspace — so dev and prod workspaces can see the same governed data with different permissions.
+
+**Exam angle:** Associate §1.1/§7: one metastore per region; workspaces attach to it; catalogs can be bound to specific workspaces.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -4203,6 +6125,29 @@ Install the CLI locally, `databricks auth login`, list jobs, trigger one with pa
 choosing the right Delta features (managed tables, predictive optimization, liquid clustering,
 deletion vectors, CLUSTER BY AUTO, disk cache, Change Data Feed) and by reading query profiles?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Managed table** | A table whose files Unity Catalog stores and manages; dropping it deletes the data. | Simplest option; gets predictive optimization and other automatic features. |
+| **Predictive optimization** | Databricks automatically running OPTIMIZE, VACUUM and statistics collection on Unity Catalog managed tables. | No maintenance jobs to schedule; tables stay fast and cheap. |
+| **Liquid clustering** | Delta's way of physically grouping rows with similar key values, adjustable at any time. | Lets queries skip files that can't match a filter — replaces partitioning and Z-ORDER for most tables. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **OPTIMIZE** | A command that compacts many small files into fewer large ones (and applies clustering). | Faster reads; fixes the "small files problem". |
+| **VACUUM** | A command that deletes data files no longer referenced by the table (older than the retention period, 7 days by default). | Saves storage cost and physically removes deleted data (privacy) — but limits time travel. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Query profile** | A visual breakdown of how a SQL query ran: operators, time, rows, spill. | Finding why a SQL query is slow. |
+| **Data skipping** | Using min/max statistics per file to avoid reading files that can't contain matching rows. | Makes filtered queries read far less data. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Parquet** | A columnar file format (stores data column by column, compressed). | Fast analytics — queries read only the columns they need. Delta tables are made of Parquet files. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Broadcast join** | Sending a small table to every worker so a join needs no shuffle of the big table. | Makes joins of big-with-small tables much faster. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 Performance on Databricks is mostly about **bytes read and bytes shuffled**, and maintenance cost is
@@ -4225,6 +6170,83 @@ Docs: [`table-layout-and-optimization.md`](../../01-databricks-fundamentals/delt
 [`performance-tuning-and-spark-ui.md`](../../01-databricks-fundamentals/spark/performance-tuning-and-spark-ui.md) ·
 [`databricks-sql.md`](../../01-databricks-fundamentals/platform/databricks-sql.md) ·
 [`object-model-and-securables.md`](../../01-databricks-fundamentals/unity-catalog/object-model-and-securables.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Spark UI — stage detail and task metrics (finding skew and spill)
+
+![Spark UI stage detail](https://spark.apache.org/docs/latest/img/StagePage.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. **Summary metrics** table shows min / 25th / median / 75th / max for task duration, GC time, shuffle read size, **spill (memory/disk)**.
+2. If **max ≫ median** for duration or shuffle read → **data skew** (one key much bigger than others).
+3. Non-zero **spill** → partitions too big for memory.
+4. Task list at the bottom shows each task's executor, locality and errors.
+5. **Event timeline** (expand it) shows each task as a bar: one bar much longer than the rest is skew made visible.
+6. Compare **Shuffle Read Size / Records** min vs max — a max many times the median confirms the skewed key.
+
+**What it means for you:** This page is how you *prove* skew or spill instead of guessing. Skew → one task holds the job hostage; spill → partitions bigger than executor memory.
+
+**Exam angle:** Professional §5 (heavily tested): skew → AQE skew join / salting / broadcast; spill → more/larger memory, more partitions, fix skew.
+
+#### Figure 2 — The query profile — operator-level details
+
+![Query profile details](https://docs.databricks.com/aws/en/assets/images/query-profile-details-432767aba97d9a4a5fb7d5d7c8a396f4.png)
+
+*Source: [Databricks docs — sql/user/queries/query-profile](https://docs.databricks.com/aws/en/sql/user/queries/query-profile)*
+
+**How to read it, step by step**
+
+1. **See query profile** opens a graph (tree) of **operators**: scans, filters, joins, aggregations, exchanges (shuffles).
+2. Each node shows **time spent, rows in/out, memory, spill**; the most expensive nodes are highlighted.
+3. Click a **scan** node to see files read vs pruned; click a **join** to see the strategy (broadcast vs shuffle hash/sort-merge).
+
+**What it means for you:** This is the SQL-warehouse equivalent of the Spark UI's SQL tab. Look for the fattest node: a full scan (add clustering / filters), a huge shuffle (skew or missing broadcast), or spill to disk (more memory / fix skew).
+
+**Exam angle:** Professional §4–5: identify **spill, skew, exploding joins, missing pruning** from the query profile.
+
+#### Figure 3 — Predictive optimization in a table's History tab
+
+![Catalog Explorer History tab with run-type dropdown showing automatic runs and a skipped VACUUM](https://docs.databricks.com/aws/en/assets/images/po-skip-reasons-run-type-dropdown-690fd44f570ac1a502d866351e6d611f.png)
+
+*Source: [Databricks docs — optimizations/predictive-optimization](https://docs.databricks.com/aws/en/optimizations/predictive-optimization)*
+
+**How to read it, step by step**
+
+1. In **Catalog Explorer → table → History**, the run-type dropdown filters **All runs / Automatic runs / Manual runs**.
+2. *Automatic runs* are operations predictive optimization performed for you (OPTIMIZE, VACUUM, ANALYZE).
+3. A row marked **Not applied** in the *Operation* column means predictive optimization evaluated the table but skipped the operation.
+
+**What it means for you:** Predictive optimization removes the chore of scheduling OPTIMIZE/VACUUM jobs on Unity Catalog **managed** tables; the History tab is how you audit what it did.
+
+**Exam angle:** Professional §5: predictive optimization = **managed tables only**, runs on serverless, enabled at account/catalog/schema level; check `system.storage.predictive_optimization_operations_history`.
+
+#### Figure 4 — Creating classic compute — the simple compute form
+
+![Simple compute form](https://docs.databricks.com/aws/en/assets/images/simple-form-ca9c44423abe9f43bc9df4c75d9cb7c9.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. **Name and policy** at the top: a *compute policy* is an admin template that limits what you can pick (instance types, max workers) — a cost-control tool.
+2. **Machine learning toggle / Databricks Runtime version:** the runtime is the bundle of Spark + Delta + libraries the machine boots with. Choose an **LTS** (long-term support) version for production.
+3. **Photon acceleration:** the vectorized C++ engine — faster SQL/DataFrame work, higher DBU rate.
+4. **Worker type & min/max workers (autoscaling):** how big each machine is and how many the cluster may grow/shrink between.
+5. **Single node** option: driver only, no workers — fine for small data and learning.
+6. **Terminate after N minutes of inactivity (auto-termination):** stops paying for idle machines.
+7. **Access mode** (in Advanced): *Standard* (shared, multiple users, Unity Catalog fine-grained security) vs *Dedicated* (single user/group).
+
+**What it means for you:** Every field here is a cost or capability lever. Most exam "why did my cluster cost so much / fail to start / not see Unity Catalog tables" answers live on this form: auto-termination, autoscaling limits, policy, access mode, runtime version.
+
+**Exam angle:** Associate §1.2, §6.5 / Professional §5: auto-termination for idle cost; job compute (not all-purpose) for scheduled jobs; access mode must be Standard or Dedicated for Unity Catalog; pools reduce start time.
+<!-- visuals:end -->
 
 ### 5.1 — Managed tables + Predictive Optimization + Liquid Clustering reduce maintenance
 
@@ -4331,6 +6353,29 @@ Labs: [`labs.md`](domain-5-cost-and-performance-optimization/labs.md) · Practic
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Section 6.4 (liquid clustering, predictive optimization) · [Professional](README.md) Sections 5.1, 5.2, 5.3, 5.6, 9.1
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Liquid clustering** | Delta's way of physically grouping rows with similar key values, adjustable at any time. | Lets queries skip files that can't match a filter — replaces partitioning and Z-ORDER for most tables. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **OPTIMIZE** | A command that compacts many small files into fewer large ones (and applies clustering). | Faster reads; fixes the "small files problem". |
+| **VACUUM** | A command that deletes data files no longer referenced by the table (older than the retention period, 7 days by default). | Saves storage cost and physically removes deleted data (privacy) — but limits time travel. |
+| **Predictive optimization** | Databricks automatically running OPTIMIZE, VACUUM and statistics collection on Unity Catalog managed tables. | No maintenance jobs to schedule; tables stay fast and cheap. |
+| **Data skipping** | Using min/max statistics per file to avoid reading files that can't contain matching rows. | Makes filtered queries read far less data. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Managed table** | A table whose files Unity Catalog stores and manages; dropping it deletes the data. | Simplest option; gets predictive optimization and other automatic features. |
+| **Idempotent** | Safe to run more than once with the same result (no duplicates). | Retries and re-runs don't corrupt data. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Time travel** | Querying a table as it was at an earlier version or timestamp. | Auditing, reproducing reports, recovering from mistakes (with RESTORE). |
+| **Parquet** | A columnar file format (stores data column by column, compressed). | Fast analytics — queries read only the columns they need. Delta tables are made of Parquet files. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+<!-- terms:end -->
+
 ### Definition
 
 **Table layout** is how a table's rows are physically arranged into files. Good layout lets the
@@ -4372,6 +6417,60 @@ flowchart LR
 
 Clustering makes min/max ranges narrow → most files skipped. Unclustered data has wide ranges →
 every file must be read even with stats.
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Inside a Parquet file — row groups, column chunks, footer
+
+![Parquet file layout](https://parquet.apache.org/images/FileLayout.gif)
+
+*Source: [Apache Parquet docs — ](https://parquet.apache.org/docs/file-format/)*
+
+**How to read it, step by step**
+
+1. A file is split into **row groups** (horizontal slices of rows).
+2. Inside each row group, data is stored **column by column** (*column chunks*), each split into **pages**.
+3. The **footer** (file metadata) holds the schema and per-column **min/max statistics** for each row group, followed by the magic number `PAR1`.
+
+**What it means for you:** Columnar layout means a query reading 3 of 100 columns reads ~3% of the bytes; min/max stats let engines **skip** row groups that can't match a filter. Delta Lake tables *are* Parquet files plus a transaction log.
+
+**Exam angle:** Associate §1/§3: Delta = Parquet + `_delta_log`; data skipping uses column statistics.
+
+#### Figure 2 — Predictive optimization in a table's History tab
+
+![Catalog Explorer History tab with run-type dropdown showing automatic runs and a skipped VACUUM](https://docs.databricks.com/aws/en/assets/images/po-skip-reasons-run-type-dropdown-690fd44f570ac1a502d866351e6d611f.png)
+
+*Source: [Databricks docs — optimizations/predictive-optimization](https://docs.databricks.com/aws/en/optimizations/predictive-optimization)*
+
+**How to read it, step by step**
+
+1. In **Catalog Explorer → table → History**, the run-type dropdown filters **All runs / Automatic runs / Manual runs**.
+2. *Automatic runs* are operations predictive optimization performed for you (OPTIMIZE, VACUUM, ANALYZE).
+3. A row marked **Not applied** in the *Operation* column means predictive optimization evaluated the table but skipped the operation.
+
+**What it means for you:** Predictive optimization removes the chore of scheduling OPTIMIZE/VACUUM jobs on Unity Catalog **managed** tables; the History tab is how you audit what it did.
+
+**Exam angle:** Professional §5: predictive optimization = **managed tables only**, runs on serverless, enabled at account/catalog/schema level; check `system.storage.predictive_optimization_operations_history`.
+
+#### Figure 3 — Why predictive optimization skipped a table
+
+![Catalog Explorer history tab showing predictive optimization skip reasons](https://docs.databricks.com/aws/en/assets/images/po-skip-reasons-catalog-explorer-23718dc2b98d310b2e0bc12f210ef318.png)
+
+*Source: [Databricks docs — optimizations/predictive-optimization](https://docs.databricks.com/aws/en/optimizations/predictive-optimization)*
+
+**How to read it, step by step**
+
+1. Click a **Not applied** row to open the skip reason.
+2. Typical reasons: the table is too small, nothing changed since the last run, or a setting prevents the operation.
+3. Use the reason to decide whether to act (e.g. nothing needed) or change a setting.
+
+**What it means for you:** "Skipped" is usually a sign of health, not failure — predictive optimization only spends compute when it expects a benefit.
+
+**Exam angle:** Professional §4–5: troubleshoot maintenance via the History tab and the predictive optimization system table.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -4560,6 +6659,29 @@ profile. Steps: [Professional Domain 5 labs](domain-5-cost-and-performance-optim
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 3.5 (tuning parameters, re-measure), 6.3 (skew/shuffle/spill from stage metrics), 6.5 (OOM) · [Professional](README.md) Sections 5.3, 5.5 (query profile: skipping gaps, join strategies, shuffles), 8.1 (Spark UI, cluster logs, system tables, query profiles)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Spark UI** | The web pages showing what Spark did: jobs, stages, tasks, memory, shuffles. | Diagnosing slow or failing jobs (skew, spill, OOM). |
+| **Query profile** | A visual breakdown of how a SQL query ran: operators, time, rows, spill. | Finding why a SQL query is slow. |
+| **Skew** | When one key/partition has far more data than the others, so one task runs much longer. | Explains "99% done, one task still running". Fixed with AQE skew handling, salting or broadcasting. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Spill** | When data doesn't fit in memory and Spark writes it temporarily to disk. | A sign of too-large partitions or skew; slows queries down. |
+| **OOM** | Out of memory — a machine needed more RAM than it had and the process failed. | A common failure; fix by processing less data per machine, avoiding `collect()`, or bigger machines. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Worker / executor** | The "worker" machines/processes that actually process chunks of data in parallel. | More workers = more data processed at the same time. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+<!-- terms:end -->
+
 ### Definition
 
 Performance tuning is finding **where** a workload spends time (I/O, shuffle, compute, waiting)
@@ -4583,6 +6705,129 @@ flowchart LR
     R -->|"better?"| K[Keep & document]
     R -->|"worse/same"| U[Revert] --> D
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Opening the Spark UI from a Databricks compute resource
+
+![Spark UI](https://docs.databricks.com/aws/en/assets/images/spark-ui-1effb898029c011d46288302118e96ce.png)
+
+*Source: [Databricks docs — compute/troubleshooting/debugging-spark-ui](https://docs.databricks.com/aws/en/compute/troubleshooting/debugging-spark-ui)*
+
+**How to read it, step by step**
+
+1. Go to **Compute → your cluster → Spark UI** tab (for a job run, open the run → *Spark UI*).
+2. Tabs across the top: **Jobs, Stages, Storage, Environment, Executors, SQL/DataFrame, Structured Streaming**.
+3. Start at **Jobs/SQL** to find the slow query, then drill into its **stages** and **tasks**.
+
+**What it means for you:** The Spark UI is where you *see* what your code did: how many tasks ran, how long each took, how much data was shuffled or spilled.
+
+**Exam angle:** Associate §6 / Professional §4–5, §8: the Spark UI is available for classic compute; serverless shows query profiles instead.
+
+#### Figure 2 — Spark UI — Stages tab
+
+![Spark UI stages tab](https://spark.apache.org/docs/latest/img/AllStagesPage.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. All stages grouped by status (active, pending, completed, failed, skipped).
+2. Columns for input, output, **shuffle read**, **shuffle write** — large values point to the costly stages.
+3. Click a stage to open its detail page with task-level metrics.
+4. The *Failure reason* column on failed stages often shows the root error (e.g. OOM, fetch failure).
+
+**What it means for you:** Sort by duration or shuffle read to find the costly stage; a *skipped* stage means its result was reused (cached or already shuffled) — good.
+
+**Exam angle:** Professional §5.
+
+#### Figure 3 — Spark UI — stage detail and task metrics (finding skew and spill)
+
+![Spark UI stage detail](https://spark.apache.org/docs/latest/img/StagePage.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. **Summary metrics** table shows min / 25th / median / 75th / max for task duration, GC time, shuffle read size, **spill (memory/disk)**.
+2. If **max ≫ median** for duration or shuffle read → **data skew** (one key much bigger than others).
+3. Non-zero **spill** → partitions too big for memory.
+4. Task list at the bottom shows each task's executor, locality and errors.
+5. **Event timeline** (expand it) shows each task as a bar: one bar much longer than the rest is skew made visible.
+6. Compare **Shuffle Read Size / Records** min vs max — a max many times the median confirms the skewed key.
+
+**What it means for you:** This page is how you *prove* skew or spill instead of guessing. Skew → one task holds the job hostage; spill → partitions bigger than executor memory.
+
+**Exam angle:** Professional §5 (heavily tested): skew → AQE skew join / salting / broadcast; spill → more/larger memory, more partitions, fix skew.
+
+#### Figure 4 — Spark UI — Storage tab (cached data)
+
+![Spark UI storage tab](https://spark.apache.org/docs/latest/img/webui-storage-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Lists persisted DataFrames/RDDs: storage level, fraction cached, size in memory and on disk.
+2. Click an entry to see each partition's size and which executor holds it.
+3. "Fraction cached" below 100% means not everything fit in memory.
+
+**What it means for you:** Check whether a `cache()` actually materialized (it only fills after an action) and how much memory it uses — and remember to `unpersist()` when done.
+
+**Exam angle:** Professional §5: cache only data reused many times; serverless doesn't support `cache()` on DataFrames the same way.
+
+#### Figure 5 — Spark UI — Executors tab
+
+![Spark UI executors tab](https://spark.apache.org/docs/latest/img/webui-exe-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. One row per executor (and the driver): memory used, disk used, cores, active/failed tasks, **GC time**, shuffle totals.
+2. High GC time or failed tasks on one executor → memory pressure there.
+3. The **driver** row matters too: high memory there means results are being pulled back to the driver.
+4. Click *Thread dump* or *stderr/stdout* logs for a stuck or failing executor.
+
+**What it means for you:** Resource health at a glance: high GC time = memory pressure; failed tasks concentrated on one executor = bad node or skewed partitions landing there.
+
+**Exam angle:** Associate §6 / Professional §5: high GC → memory pressure.
+
+#### Figure 6 — Spark UI — Environment tab
+
+![Spark UI environment tab](https://spark.apache.org/docs/latest/img/webui-env-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Shows runtime versions and every Spark property in effect.
+2. Sections: Runtime information, **Spark properties**, Hadoop properties, system properties, classpath.
+3. Search the page for the property you set (e.g. `spark.sql.shuffle.partitions`) to confirm its effective value.
+
+**What it means for you:** Verify a config actually applied — a common debugging step when a setting in code or cluster config seems to have no effect.
+
+**Exam angle:** Professional §8: debugging config issues.
+
+#### Figure 7 — The query profile — operator-level details
+
+![Query profile details](https://docs.databricks.com/aws/en/assets/images/query-profile-details-432767aba97d9a4a5fb7d5d7c8a396f4.png)
+
+*Source: [Databricks docs — sql/user/queries/query-profile](https://docs.databricks.com/aws/en/sql/user/queries/query-profile)*
+
+**How to read it, step by step**
+
+1. **See query profile** opens a graph (tree) of **operators**: scans, filters, joins, aggregations, exchanges (shuffles).
+2. Each node shows **time spent, rows in/out, memory, spill**; the most expensive nodes are highlighted.
+3. Click a **scan** node to see files read vs pruned; click a **join** to see the strategy (broadcast vs shuffle hash/sort-merge).
+
+**What it means for you:** This is the SQL-warehouse equivalent of the Spark UI's SQL tab. Look for the fattest node: a full scan (add clustering / filters), a huge shuffle (skew or missing broadcast), or spill to disk (more memory / fix skew).
+
+**Exam angle:** Professional §4–5: identify **spill, skew, exploding joins, missing pruning** from the query profile.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -4745,6 +6990,29 @@ or broadcast and re-measure. See
 de-identify personal data with the right technique, build pipelines that detect and mask PII in
 batch and streaming, and physically purge data to meet retention and erasure rules?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **External location** | A Unity Catalog object pairing a cloud storage path with a storage credential. | Controls who may read/write files or create tables at that path. |
+| **Repair run** | Re-running only the failed tasks of a job run (and their dependents). | Recover quickly without redoing successful work. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 Privacy law turns into engineering requirements: who can see what, what form identifiers take, and
@@ -4767,6 +7035,62 @@ Docs: [`privileges-and-access-control.md`](../../01-databricks-fundamentals/unit
 [`data-privacy-pii-and-compliance.md`](../../01-databricks-fundamentals/security/data-privacy-pii-and-compliance.md) ·
 [`table-layout-and-optimization.md`](../../01-databricks-fundamentals/delta-lake/table-layout-and-optimization.md) ·
 foundation [`09-data-quality-governance-security.md`](../../00-foundations/09-data-quality-governance-security.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Blueprint — deleting a person's records across bronze/silver/gold
+
+![How to delete records across a medallion architecture](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-blueprint-a8da55507f99ccdab28552fc3f6ed641.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. **Find:** identify every table containing the user's data (use lineage and tags such as `pii`).
+2. **Delete at the source layer** (`DELETE FROM bronze WHERE user_id = …`).
+3. **Propagate:** downstream tables must also lose the rows — materialized views recompute; streaming tables need special handling.
+4. **Purge physically:** Delta deletes are logical until **VACUUM** removes the old data files (and deletion vectors are purged with `REORG … APPLY (PURGE)`).
+
+**What it means for you:** A right-to-be-forgotten request is only complete when the bytes are gone from storage — not merely hidden from the latest version via time travel.
+
+**Exam angle:** Professional §6: DELETE + **VACUUM** (respect retention) to physically remove data; consider shorter retention for PII tables.
+
+#### Figure 2 — How a Databricks Clean Room works
+
+![Clean rooms simple architecture and flow, with output tables](https://docs.databricks.com/aws/en/assets/images/clean-rooms-flow-output-e68cf079658e82c4fee80501d998a4ce.png)
+
+*Source: [Databricks docs — clean-rooms](https://docs.databricks.com/aws/en/clean-rooms/)*
+
+**How to read it, step by step**
+
+1. Two (or more) **collaborators** each add their own data assets to a shared **clean room** — neither sees the other's raw rows.
+2. Approved **notebooks** run inside the clean room on serverless compute against the combined data.
+3. Results are written to **output tables** that are shared back only to the designated collaborator.
+
+**What it means for you:** Clean rooms answer *"we want to join our customer lists to measure overlap, but neither side may see the other's data"* — privacy-safe collaboration built on OpenSharing.
+
+**Exam angle:** Associate §7 / Professional §6: privacy-preserving joint analysis → **Clean Rooms**; plain read-only distribution → **OpenSharing**.
+
+#### Figure 3 — Storage credentials → external locations → cloud storage paths
+
+![Relationship between storage credentials, external locations, and cloud storage](https://docs.databricks.com/aws/en/assets/images/external-locations-overview-b859ea8737cef28752918431fd816730.png)
+
+*Source: [Databricks docs — connect/unity-catalog/cloud-storage](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/)*
+
+**How to read it, step by step**
+
+1. A **storage credential** wraps an AWS **IAM role** that is allowed to read/write certain S3 buckets.
+2. An **external location** = *one S3 path* + *one storage credential*. Several external locations can reuse the same credential.
+3. Users never see the IAM role; they are granted privileges on the external location (`READ FILES`, `WRITE FILES`, `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`).
+4. External tables and external volumes must live under a path covered by an external location.
+
+**What it means for you:** This two-object design separates *who can authenticate to AWS* (admins manage credentials) from *who can use which folder* (GRANTs on external locations).
+
+**Exam angle:** Associate §7 / Professional §6–7: to create an external table on `s3://bucket/path` you need an **external location** covering that path and `CREATE EXTERNAL TABLE` on it.
+<!-- visuals:end -->
 
 ### 6.1 — Least-privilege ACLs (UC objects & workspace resources)
 
@@ -4863,6 +7187,29 @@ Labs: [`labs.md`](domain-6-data-security-and-compliance/labs.md) · Practice: [`
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Section 7.2 (GRANT/REVOKE/DENY for users, groups, service principals at the right hierarchy level) · [Professional](README.md) Sections 6.1 (least privilege), 7.2 (permission inheritance)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Securable** | Any object you can grant permissions on (catalog, schema, table, volume, function…). | The things access control applies to. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Volume** | A Unity Catalog object for governing files (not rows), with path `/Volumes/catalog/schema/volume/`. | Landing raw files, storing libraries, images, PDFs — with permissions. |
+| **External location** | A Unity Catalog object pairing a cloud storage path with a storage credential. | Controls who may read/write files or create tables at that path. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Audit log** | Records of who did what and when (`system.access.audit`). | Security investigations and compliance. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+<!-- terms:end -->
+
 ### Definition
 
 Unity Catalog uses **privileges** granted to **principals** (users, groups, service principals)
@@ -4896,6 +7243,46 @@ flowchart TD
 ```
 
 Being **owner** of the object, or an admin with the right privileges, also satisfies checks.
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Unity Catalog object model
+
+![Unity Catalog object model diagram](https://docs.databricks.com/aws/en/assets/images/object-hierarchy-5ba1e04cccbedd84cddd2e051aa54021.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog](https://docs.databricks.com/aws/en/data-governance/unity-catalog/)*
+
+**How to read it, step by step**
+
+1. **Metastore** at the top (one per region) — the root container.
+2. **Catalogs** → **schemas** → data and AI objects: **tables, views, volumes, functions, models**. Names are `catalog.schema.object`.
+3. Beside the hierarchy: **storage credentials**, **external locations**, **connections** (for federation), **shares/recipients** (for OpenSharing) — objects that govern access *to* things outside.
+4. Privileges granted on a parent are **inherited** by everything below it.
+
+**What it means for you:** One hierarchy covers files, tables, ML models and functions, so a single `GRANT` model secures all of them.
+
+**Exam angle:** Associate §7: to read `c.s.t` a user needs **USE CATALOG** on `c`, **USE SCHEMA** on `c.s` and **SELECT** on `t`.
+
+#### Figure 2 — Storage credentials → external locations → cloud storage paths
+
+![Relationship between storage credentials, external locations, and cloud storage](https://docs.databricks.com/aws/en/assets/images/external-locations-overview-b859ea8737cef28752918431fd816730.png)
+
+*Source: [Databricks docs — connect/unity-catalog/cloud-storage](https://docs.databricks.com/aws/en/connect/unity-catalog/cloud-storage/)*
+
+**How to read it, step by step**
+
+1. A **storage credential** wraps an AWS **IAM role** that is allowed to read/write certain S3 buckets.
+2. An **external location** = *one S3 path* + *one storage credential*. Several external locations can reuse the same credential.
+3. Users never see the IAM role; they are granted privileges on the external location (`READ FILES`, `WRITE FILES`, `CREATE EXTERNAL TABLE`, `CREATE EXTERNAL VOLUME`).
+4. External tables and external volumes must live under a path covered by an external location.
+
+**What it means for you:** This two-object design separates *who can authenticate to AWS* (admins manage credentials) from *who can use which folder* (GRANTs on external locations).
+
+**Exam angle:** Associate §7 / Professional §6–7: to create an external table on `s3://bucket/path` you need an **external location** covering that path and `CREATE EXTERNAL TABLE` on it.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -5047,6 +7434,29 @@ Create a group-like setup (in Free Edition you may only have yourself — practi
 
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 7.3 (column masking, row-level security by group), 7.4 (UC ABAC policies) · [Professional](README.md) Sections 6.2 (ABAC with governed tags at scale), 6.4 (mask PII in pipelines)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Row filter / column mask** | Functions attached to a table that hide rows or mask column values depending on who is querying. | Fine-grained security (e.g. each region sees only its rows; only HR sees salaries). |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Access mode** | Cluster setting for who can use it and how it's secured: *Standard* (shared, multi-user) or *Dedicated* (one user/group). | Required for Unity Catalog security; decides which features and languages are allowed. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+<!-- terms:end -->
+
 ### Definition
 
 - A **row filter** is a SQL UDF attached to a table that returns `TRUE` for rows the current user
@@ -5098,6 +7508,46 @@ flowchart TB
     Pol --> Col2
     New["New table tomorrow with a pii=email column"] -->|"auto-covered"| Pol
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Unity Catalog object model
+
+![Unity Catalog object model diagram](https://docs.databricks.com/aws/en/assets/images/object-hierarchy-5ba1e04cccbedd84cddd2e051aa54021.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog](https://docs.databricks.com/aws/en/data-governance/unity-catalog/)*
+
+**How to read it, step by step**
+
+1. **Metastore** at the top (one per region) — the root container.
+2. **Catalogs** → **schemas** → data and AI objects: **tables, views, volumes, functions, models**. Names are `catalog.schema.object`.
+3. Beside the hierarchy: **storage credentials**, **external locations**, **connections** (for federation), **shares/recipients** (for OpenSharing) — objects that govern access *to* things outside.
+4. Privileges granted on a parent are **inherited** by everything below it.
+
+**What it means for you:** One hierarchy covers files, tables, ML models and functions, so a single `GRANT` model secures all of them.
+
+**Exam angle:** Associate §7: to read `c.s.t` a user needs **USE CATALOG** on `c`, **USE SCHEMA** on `c.s` and **SELECT** on `t`.
+
+#### Figure 2 — Column-level lineage — where a column came from
+
+![Full menu column lineage](https://docs.databricks.com/aws/en/assets/images/uc-column-lineage-c8dfa626d400501fd428b1606ad74e7c.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Click a **column** (here `revenue`) inside a table node.
+2. The graph highlights the **upstream columns** it was derived from, across every intermediate table.
+3. Every hop is shown: e.g. `gold.revenue` ← `silver.orders.amount` × `silver.fx.rate` ← `bronze.orders.amount_raw`.
+4. Columns produced by expressions (CASE, arithmetic, UDFs) still trace back to their inputs.
+
+**What it means for you:** Column lineage is what auditors and PII reviews need: if `email` is sensitive, you can see every downstream column derived from it and make sure each one is masked or tagged too. It is also the fastest way to answer "where does this dashboard number come from?"
+
+**Exam angle:** Professional §6–7: column lineage supports impact analysis and propagating PII classification.
+<!-- visuals:end -->
 
 ### Key Concepts & Code
 
@@ -5237,6 +7687,29 @@ change the function to test `is_account_group_member` logic. See
 > **Appears in:** [Professional](README.md) Sections **6.3** (hashing, tokenization, suppression, generalization), **6.4** (compliant batch & streaming pipelines that detect and mask PII), **6.5** (purging strategies for retention/deletion e.g. GDPR erasure using Delta Lake and UC) · [Associate](../data-engineer-associate/README.md) Section 7 (context)
 > *Concepts first: [`../../00-foundations/09-data-quality-governance-security.md`](../../00-foundations/09-data-quality-governance-security.md).*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Databricks SQL** | Databricks' data-warehouse experience: SQL editor, warehouses, dashboards, alerts. | Analytics and BI directly on lakehouse tables. |
+| **Secret** | A securely stored value (password, token) read in code with `dbutils.secrets.get`. | Keeps credentials out of code and logs. |
+| **Row filter / column mask** | Functions attached to a table that hide rows or mask column values depending on who is querying. | Fine-grained security (e.g. each region sees only its rows; only HR sees salaries). |
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **AI Functions** | SQL functions that call large language models (e.g. `ai_query`, `ai_classify`, `ai_summarize`). | Enriching text data inside pipelines and queries. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+<!-- terms:end -->
+
 ### Definition
 
 Privacy engineering on Databricks combines **transformations** that de-identify data (hash, token,
@@ -5263,6 +7736,115 @@ flowchart LR
     ABAC["UC ABAC: mask columns tagged pii<br/>except pii_readers"] -.-> BR & SV
     ER["Erasure request"] --> DEL["DELETE in bronze/silver/gold + vault<br/>→ REORG PURGE (DVs) → VACUUM"]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Blueprint — deleting a person's records across bronze/silver/gold
+
+![How to delete records across a medallion architecture](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-blueprint-a8da55507f99ccdab28552fc3f6ed641.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. **Find:** identify every table containing the user's data (use lineage and tags such as `pii`).
+2. **Delete at the source layer** (`DELETE FROM bronze WHERE user_id = …`).
+3. **Propagate:** downstream tables must also lose the rows — materialized views recompute; streaming tables need special handling.
+4. **Purge physically:** Delta deletes are logical until **VACUUM** removes the old data files (and deletion vectors are purged with `REORG … APPLY (PURGE)`).
+
+**What it means for you:** A right-to-be-forgotten request is only complete when the bytes are gone from storage — not merely hidden from the latest version via time travel.
+
+**Exam angle:** Professional §6: DELETE + **VACUUM** (respect retention) to physically remove data; consider shorter retention for PII tables.
+
+#### Figure 2 — Deletions flow through materialized views automatically
+
+![Automatically handle deletions in materialized views](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-materialized-views-49ef8d8558e80e352f01c13905c91cd1.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Delete rows in the source table.
+2. On the next refresh the **materialized view** recomputes (incrementally or fully) and the rows disappear — no change to its definition.
+3. No `skipChangeCommits`, no manual delete in the MV — the refresh handles it.
+4. If the MV can be refreshed incrementally, only affected groups are recomputed; otherwise it fully recomputes.
+
+**What it means for you:** MVs always reflect the current state of their sources, so upstream deletes flow through automatically — the easy case in a privacy deletion.
+
+**Exam angle:** Professional §6: MVs handle upstream deletes; streaming tables do not.
+
+#### Figure 3 — Why streaming tables need extra care
+
+![Handle deletions in streaming tables](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-streaming-652c414cbfbbd63f66d68232609ef50d.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. A streaming table processes each source row **once** and appends; a later delete in the source is a *change*, not a new row.
+2. A plain streaming read fails on non-append changes in its source.
+3. The streaming read sees a commit that *removed* rows; by default it raises an error because it can't express a delete as an append.
+4. You must choose: ignore those commits (`skipChangeCommits`) and delete downstream yourself, or full refresh.
+
+**What it means for you:** Streaming tables assume append-only sources; deletes and updates break that assumption, so privacy deletions need a deliberate strategy.
+
+**Exam angle:** Professional §2–3, §6: source has updates/deletes → `skipChangeCommits` or read the change data feed.
+
+#### Figure 4 — Recommended: delete in source and target, read with skipChangeCommits
+
+![Record deletion method that uses skipChangeCommits](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-streaming-update-76972933f9b61e77e8c1ce96c8974caf.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Delete the user's rows from the **source** table and from the **streaming target** table directly.
+2. Set `skipChangeCommits = true` on the streaming read so the stream ignores commits that only update/delete existing rows.
+3. Order matters: delete downstream copies too, otherwise the target still holds the person's data.
+4. After deleting, run **VACUUM** on each table so the old data files containing the rows are physically removed.
+
+**What it means for you:** The stream keeps running uninterrupted; deletes are applied explicitly on both sides — the recommended approach when you can't afford to reprocess everything.
+
+**Exam angle:** Professional §6: **skipChangeCommits** ignores non-append commits in a streaming source.
+
+#### Figure 5 — Alternative: delete in source and fully refresh the streaming table
+
+![Record deletion method that performs a full refresh on the streaming table](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-streaming-full-refresh-c9fea88bb8b364a2894e0241c2af1ca1.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Delete from the source, then **full refresh** the streaming table — it reprocesses all source data from scratch.
+2. A full refresh truncates the streaming table and resets its checkpoint, then reads the entire source again.
+3. Because the source no longer contains the deleted rows, the rebuilt table doesn't either.
+4. Downstream tables then need refreshing too.
+
+**What it means for you:** Simple, but expensive for large tables and impossible if the source doesn't keep all history (e.g. Kafka retention has expired) — that's why the docs prefer `skipChangeCommits`.
+
+**Exam angle:** Professional §6: full refresh only when reprocessing is affordable and the source is complete.
+
+#### Figure 6 — End-to-end example — e-commerce medallion with a deletion request
+
+![Example of deleting user records for an e-commerce company](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-example-85cf67f13fc0daf9181dc38bc59080ab.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Bronze: raw orders/users; silver: cleaned users and orders; gold: aggregates.
+2. The request flows: delete user in bronze/silver → refresh gold MVs → VACUUM.
+3. Find the customer's rows via the `customer_id` key in every layer (lineage helps find all tables).
+4. Delete in bronze and silver; streaming tables use `skipChangeCommits`; gold MVs refresh automatically.
+5. Finally VACUUM to physically remove the files.
+
+**What it means for you:** Shows the blueprint applied to a realistic set of tables — exactly the shape of a Professional scenario question.
+
+**Exam angle:** Professional §6: recognise each step in a scenario question.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -5409,6 +7991,21 @@ before/after `VACUUM` (with a short retention only in a sandbox). See
 metadata (tags, comments), and do you understand exactly how permissions inherit down the
 catalog → schema → object hierarchy?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **Genie** | Ask-in-plain-English interface that writes SQL against curated tables. | Self-service answers for non-SQL users. |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 Governance at Professional level is less about syntax and more about **predicting effects**: if I
@@ -5426,6 +8023,60 @@ under-grant (forgetting USE privileges), or confuse ungoverned tags with access 
 Docs: [`lineage-tags-and-discovery.md`](../../01-databricks-fundamentals/unity-catalog/lineage-tags-and-discovery.md) ·
 [`privileges-and-access-control.md`](../../01-databricks-fundamentals/unity-catalog/privileges-and-access-control.md) ·
 [`object-model-and-securables.md`](../../01-databricks-fundamentals/unity-catalog/object-model-and-securables.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Unity Catalog lineage graph — overview
+
+![Lineage overview](https://docs.databricks.com/aws/en/assets/images/uc-lineage-overview-96ca9004e65531e65b9dfdb4f30473d6.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Open a table in **Catalog Explorer → Lineage → See lineage graph**.
+2. **Nodes** are tables, views, ML model versions, external assets and file paths; **edges** show data flowing from upstream (left) to downstream (right).
+3. Expand a node with **+** to walk further up or down the chain.
+
+**What it means for you:** Lineage is captured **automatically** from queries run on Unity Catalog — no annotations needed. It answers "what breaks if I change this table?" and "where did this number come from?"
+
+**Exam angle:** Associate §7 / Professional §7: lineage is automatic for Unity Catalog workloads, down to **column level**; queryable through `system.access.table_lineage` / `column_lineage`.
+
+#### Figure 2 — Reference flow — Databricks-to-Databricks sharing
+
+![Consume shared data from Databricks for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-d2d-sharing-c6f63bc6e5f9e0a005d4e57f619cba31.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#consume-shared-data-from-databricks](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#consume-shared-data-from-databricks)*
+
+**How to read it, step by step**
+
+1. Provider and recipient are both Unity Catalog-enabled workspaces — possibly different accounts, regions or clouds.
+2. The recipient is identified by its **metastore sharing identifier** (no token file).
+3. The recipient mounts the share as a **catalog** and queries it like local tables; notebooks, volumes and models can be shared too.
+
+**What it means for you:** D2D sharing is the most secure form: identity-based, auditable on both sides, and supports more asset types.
+
+**Exam angle:** Exam keyword: *"recipient also uses Databricks with Unity Catalog"* → **Databricks-to-Databricks** sharing (sharing identifier), and cross-region sharing may incur egress cost.
+
+#### Figure 3 — Reference flow — Lakehouse Federation (query in place)
+
+![Lakehouse federation reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-lh-federation-61f3ad4b493bfa2a733bd4ad8f875060.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#lakehouse-federation](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#lakehouse-federation)*
+
+**How to read it, step by step**
+
+1. **External databases** (MySQL, PostgreSQL, Amazon Redshift, Snowflake…) stay where they are.
+2. A **connection** (stored credentials) and a **foreign catalog** in Unity Catalog mirror their databases/tables as read-only objects.
+3. Queries from SQL warehouses or notebooks are **pushed down** to the external system where possible; results come back without an ETL copy.
+
+**What it means for you:** Federation is for *exploration, occasional joins and migration* — no pipeline to build. For heavy, repeated analytics you still ingest the data (Lakeflow Connect) so it runs at lakehouse speed.
+
+**Exam angle:** Associate §7 / Professional §7: *"query a Postgres table from Databricks without copying it, governed by Unity Catalog"* → **Lakehouse Federation** (CREATE CONNECTION + CREATE FOREIGN CATALOG).
+<!-- visuals:end -->
 
 ### 7.1 — Tags and comments for discoverability
 
@@ -5492,6 +8143,28 @@ Labs: [`labs.md`](domain-7-data-governance/labs.md) · Practice: [`../practice-q
 
 > **Appears in:** [Professional](README.md) Section 7.1 (tags and comments for discoverability), 4.1 (lineage system tables) · [Associate](../data-engineer-associate/README.md) Section 7 (governance context)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Lineage** | An automatic record of which tables, columns, jobs and notebooks data flowed through. | Impact analysis, debugging bad data, compliance audits. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Securable** | Any object you can grant permissions on (catalog, schema, table, volume, function…). | The things access control applies to. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Privilege / GRANT** | A permission (e.g. `SELECT`, `MODIFY`, `USE CATALOG`) given to a user, group or service principal with `GRANT`. | Controls who can see or change which data. |
+| **Metastore** | The top-level Unity Catalog container for one region; holds catalogs. | Workspaces in a region attach to it so they share the same governed data. |
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+<!-- terms:end -->
+
 ### Definition
 
 - **Comments** are human-readable descriptions on catalogs, schemas, tables, and columns.
@@ -5532,6 +8205,129 @@ Lineage is captured **automatically** at runtime for queries running on UC-enabl
 table-level and **column-level** — across SQL, Python, Scala, pipelines, and jobs. It's visible in
 Catalog Explorer's **Lineage** tab and queryable in system tables
 (`system.access.table_lineage`, `system.access.column_lineage`).
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Unity Catalog lineage graph — overview
+
+![Lineage overview](https://docs.databricks.com/aws/en/assets/images/uc-lineage-overview-96ca9004e65531e65b9dfdb4f30473d6.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Open a table in **Catalog Explorer → Lineage → See lineage graph**.
+2. **Nodes** are tables, views, ML model versions, external assets and file paths; **edges** show data flowing from upstream (left) to downstream (right).
+3. Expand a node with **+** to walk further up or down the chain.
+
+**What it means for you:** Lineage is captured **automatically** from queries run on Unity Catalog — no annotations needed. It answers "what breaks if I change this table?" and "where did this number come from?"
+
+**Exam angle:** Associate §7 / Professional §7: lineage is automatic for Unity Catalog workloads, down to **column level**; queryable through `system.access.table_lineage` / `column_lineage`.
+
+#### Figure 2 — Lineage details panel for a connection
+
+![Lineage graph](https://docs.databricks.com/aws/en/assets/images/uc-lineage-details-598f25ffcce29065c3f5e9117f01e62d.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Click an **edge** (arrow) between two nodes.
+2. The **Lineage details** panel lists the source and target, and the notebooks, jobs, pipelines or queries that created the connection.
+3. The panel also shows **when** the connection was last observed, so you can tell a live dependency from an old one-off query.
+4. From the panel you can jump straight to the notebook/job/pipeline that wrote the data.
+
+**What it means for you:** This is how you find *which job* writes a table — essential for impact analysis ("if I change this job, who is affected?") and incident response ("which job loaded bad data into this table?"). Lineage is only recorded for work that runs through Unity Catalog, so legacy `hive_metastore` tables don't appear.
+
+**Exam angle:** Professional §4/§7: trace a bad downstream table back to the job that produced it.
+
+#### Figure 3 — Column-level lineage — where a column came from
+
+![Full menu column lineage](https://docs.databricks.com/aws/en/assets/images/uc-column-lineage-c8dfa626d400501fd428b1606ad74e7c.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Click a **column** (here `revenue`) inside a table node.
+2. The graph highlights the **upstream columns** it was derived from, across every intermediate table.
+3. Every hop is shown: e.g. `gold.revenue` ← `silver.orders.amount` × `silver.fx.rate` ← `bronze.orders.amount_raw`.
+4. Columns produced by expressions (CASE, arithmetic, UDFs) still trace back to their inputs.
+
+**What it means for you:** Column lineage is what auditors and PII reviews need: if `email` is sensitive, you can see every downstream column derived from it and make sure each one is masked or tagged too. It is also the fastest way to answer "where does this dashboard number come from?"
+
+**Exam angle:** Professional §6–7: column lineage supports impact analysis and propagating PII classification.
+
+#### Figure 4 — Lineage for a Unity Catalog function (UDF)
+
+![The Lineage tab for a UDF in Catalog Explorer](https://docs.databricks.com/aws/en/assets/images/udf-lineage-tab-2ce6d52961687a3d9029897bf0e8a050.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. Unity Catalog **functions** have their own Lineage tab.
+2. It lists the tables/views that use the function and the queries, notebooks and jobs that call it.
+3. Upstream: the tables the function reads (if any). Downstream: views/tables whose definitions call it.
+4. Queries/notebooks/jobs list *who calls it* — the people to notify before a change.
+
+**What it means for you:** Unity Catalog functions are governed objects like tables: they have owners, GRANTs (`EXECUTE`) and lineage. Before changing a shared function you can see every consumer — the same safety net tables get.
+
+**Exam angle:** Associate §3 / Professional §1: UC functions are governed objects with lineage, unlike session-scoped Python UDFs.
+
+#### Figure 5 — A UDF on a lineage edge
+
+![A UDF shown in the Lineage details panel of the lineage graph](https://docs.databricks.com/aws/en/assets/images/udf-lineage-graph-details-17f4b6e1ac0d73c3c25749b2550e5886.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. The edge between a source table and a view lists the **function** that transformed the data.
+2. Click the arrow between `customers` and `customer_profiles_view` in the lineage graph.
+3. The details panel lists `normalize_email` as the function applied on that hop.
+4. Clicking the function opens its own page (definition, owner, permissions, lineage).
+
+**What it means for you:** Lineage records *how* data was transformed, not just *that* it moved — so a bug in a shared function can be traced to every table it touched.
+
+**Exam angle:** Context for lineage questions.
+
+#### Figure 6 — Asking the assistant about lineage in natural language
+
+![Genie Code provides table lineage and insights](https://docs.databricks.com/aws/en/assets/images/ai-assistant-data-lineage-59805c2d5fc60d4324eec18d19c99d82.png)
+
+*Source: [Databricks docs — data-governance/unity-catalog/data-lineage](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage)*
+
+**How to read it, step by step**
+
+1. In the assistant, ask *"show me downstream lineages"* for a table.
+2. It answers from Unity Catalog lineage metadata and summarizes affected assets.
+3. Ask questions such as "what tables are downstream of `sales.orders`?" or "what does this table feed?".
+4. The answer lists affected tables, dashboards and jobs with links.
+
+**What it means for you:** The "Data Intelligence" idea in practice: Unity Catalog metadata (lineage, comments, tags) becomes something you can ask questions of in plain language instead of clicking through graphs.
+
+**Exam angle:** Context only.
+
+#### Figure 7 — System tables — how they join together
+
+![Entity relationship diagram of the Databricks system tables](https://docs.databricks.com/aws/en/assets/images/system-tables-erd-690b80220d077015a023f90d59ff7560.svg)
+
+*Source: [Databricks docs — admin/system-tables](https://docs.databricks.com/aws/en/admin/system-tables/)*
+
+**How to read it, step by step**
+
+1. Each box is a system table in the `system` catalog, grouped by schema: `billing`, `access`, `compute`, `lakeflow`, `query`, `storage`…
+2. Lines show the **keys** you join on — e.g. `billing.usage.usage_metadata.job_id` → `lakeflow.jobs.job_id`, `cluster_id` → `compute.clusters`, `warehouse_id` → `compute.warehouses`.
+3. Primary/foreign keys tell you the grain of each table (one row per usage record, per job run, per query…).
+
+**What it means for you:** System tables are Databricks' own operational data as Delta tables. The ERD is your map for answering *"which job cost the most last month?"* (billing.usage ⨝ list_prices ⨝ lakeflow.jobs).
+
+**Exam angle:** Associate §6 / Professional §4–5: cost → `system.billing.usage` + `list_prices`; audit → `system.access.audit`; lineage → `system.access.*_lineage`; job runs → `system.lakeflow.*`.
+<!-- visuals:end -->
 
 ### Key Concepts & Code
 
@@ -5641,6 +8437,29 @@ Add comments and tags to a table and a column, search for them in Catalog Explor
 ~6 questions. It asks: **"When something fails, do you know where the diagnostic evidence lives and
 how to recover efficiently — and do you deploy changes safely with bundles and Git-based CI/CD?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Spark UI** | The web pages showing what Spark did: jobs, stages, tasks, memory, shuffles. | Diagnosing slow or failing jobs (skew, spill, OOM). |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **Repair run** | Re-running only the failed tasks of a job run (and their dependents). | Recover quickly without redoing successful work. |
+| **Git folder** | A workspace folder linked to a Git repository (formerly Repos). | Version control, branches and pull requests for notebooks and code. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Query profile** | A visual breakdown of how a SQL query ran: operators, time, rows, spill. | Finding why a SQL query is slow. |
+| **Skew** | When one key/partition has far more data than the others, so one task runs much longer. | Explains "99% done, one task still running". Fixed with AQE skew handling, salting or broadcasting. |
+| **Spill** | When data doesn't fit in memory and Spark writes it temporarily to disk. | A sign of too-large partitions or skew; slows queries down. |
+| **Worker / executor** | The "worker" machines/processes that actually process chunks of data in parallel. | More workers = more data processed at the same time. |
+| **Driver** | The "manager" machine in a cluster: runs your program and splits the work into tasks. | Coordinates the workers. If you pull too much data back to it (e.g. `collect()`), it runs out of memory. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Data skipping** | Using min/max statistics per file to avoid reading files that can't contain matching rows. | Makes filtered queries read far less data. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 Two halves of operations: **debug** (Spark UI, cluster logs, system tables, query profiles → root
@@ -5661,6 +8480,62 @@ Docs: [`performance-tuning-and-spark-ui.md`](../../01-databricks-fundamentals/sp
 [`lakeflow-jobs.md`](../../01-databricks-fundamentals/orchestration/lakeflow-jobs.md) ·
 [`declarative-automation-bundles.md`](../../01-databricks-fundamentals/devops/declarative-automation-bundles.md) ·
 [`git-folders.md`](../../01-databricks-fundamentals/devops/git-folders.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Development → CI/CD with Declarative Automation Bundles
+
+![Declarative Automation Bundles overview](https://docs.databricks.com/aws/en/assets/images/bundles-cicd-53be5f4860e8ebcedc2702f870290cda.png)
+
+*Source: [Databricks docs — dev-tools/bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/)*
+
+**How to read it, step by step**
+
+1. **Develop locally or in a workspace**: code + `databricks.yml` (the bundle definition: jobs, pipelines, targets).
+2. **Commit to Git**; a pull request triggers **CI** (e.g. GitHub Actions): `databricks bundle validate`, unit tests.
+3. **Deploy** with `databricks bundle deploy -t staging` then `-t prod` — the same definition, different **targets** (workspaces/variables).
+4. **Run** with `databricks bundle run <job>`; the deployed resources are owned by a service principal in prod.
+
+**What it means for you:** Bundles make jobs/pipelines *code*: reviewed, versioned, and promoted identically across environments — no clicking in the UI in production.
+
+**Exam angle:** Associate §5 / Professional §8: `databricks.yml`, targets (dev/staging/prod), `bundle validate/deploy/run`, `mode: development` prefixes resources and pauses schedules.
+
+#### Figure 2 — Graph view — a run's task DAG
+
+![Jobs graph view](https://docs.databricks.com/aws/en/assets/images/jobs-graph-view-b5531192581a05630243feaa9c52178b.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Tasks as boxes with arrows for dependencies, coloured by status.
+2. Click a failed task to see its error and output; use **Repair run** to rerun only failed tasks and their dependents.
+3. Hover a task to see its duration and compute; click it to open output, logs and the Spark UI/query profile.
+4. After fixing the cause, **Repair run** lets you choose which failed tasks to rerun; their downstream tasks rerun too, successful tasks keep their results.
+
+**What it means for you:** Repair saves time and money — successful tasks are not rerun, and the repaired run keeps the same run ID with a new attempt number.
+
+**Exam angle:** Associate §4: **Repair run** reruns failed + downstream tasks only.
+
+#### Figure 3 — Opening the Spark UI from a Databricks compute resource
+
+![Spark UI](https://docs.databricks.com/aws/en/assets/images/spark-ui-1effb898029c011d46288302118e96ce.png)
+
+*Source: [Databricks docs — compute/troubleshooting/debugging-spark-ui](https://docs.databricks.com/aws/en/compute/troubleshooting/debugging-spark-ui)*
+
+**How to read it, step by step**
+
+1. Go to **Compute → your cluster → Spark UI** tab (for a job run, open the run → *Spark UI*).
+2. Tabs across the top: **Jobs, Stages, Storage, Environment, Executors, SQL/DataFrame, Structured Streaming**.
+3. Start at **Jobs/SQL** to find the slow query, then drill into its **stages** and **tasks**.
+
+**What it means for you:** The Spark UI is where you *see* what your code did: how many tasks ran, how long each took, how much data was shuffled or spilled.
+
+**Exam angle:** Associate §6 / Professional §4–5, §8: the Spark UI is available for classic compute; serverless shows query profiles instead.
+<!-- visuals:end -->
 
 ### 8.1 — Where diagnostics live
 
@@ -5751,6 +8626,24 @@ Labs: [`labs.md`](domain-8-debugging-and-deploying/labs.md) · Practice: [`../pr
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Section 5.1 (manage code workflows in the workspace UI with Git folders) · [Professional](README.md) Section 8.4 (Git-based CI/CD with Git folders)
 > *Formerly known as: **Databricks Repos**.*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Workspace** | Your team's Databricks environment: the web app with notebooks, jobs, compute and data access. | The place you log in and work. A company usually has several (dev, prod). |
+| **Git folder** | A workspace folder linked to a Git repository (formerly Repos). | Version control, branches and pull requests for notebooks and code. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+| **Principal / service principal** | A principal is any identity (user, group, service principal). A service principal is a non-human identity for automation. | Production jobs should run as a service principal, not a person. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+<!-- terms:end -->
+
 ### Definition
 
 A **Git folder** is a workspace folder linked to a remote Git repository (GitHub, GitLab, Azure
@@ -5781,6 +8674,46 @@ sequenceDiagram
     GH->>GH: Merge after approval
     Note over GH: CI/CD (GitHub Actions) deploys bundle / updates prod Git folder
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Development → CI/CD with Declarative Automation Bundles
+
+![Declarative Automation Bundles overview](https://docs.databricks.com/aws/en/assets/images/bundles-cicd-53be5f4860e8ebcedc2702f870290cda.png)
+
+*Source: [Databricks docs — dev-tools/bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/)*
+
+**How to read it, step by step**
+
+1. **Develop locally or in a workspace**: code + `databricks.yml` (the bundle definition: jobs, pipelines, targets).
+2. **Commit to Git**; a pull request triggers **CI** (e.g. GitHub Actions): `databricks bundle validate`, unit tests.
+3. **Deploy** with `databricks bundle deploy -t staging` then `-t prod` — the same definition, different **targets** (workspaces/variables).
+4. **Run** with `databricks bundle run <job>`; the deployed resources are owned by a service principal in prod.
+
+**What it means for you:** Bundles make jobs/pipelines *code*: reviewed, versioned, and promoted identically across environments — no clicking in the UI in production.
+
+**Exam angle:** Associate §5 / Professional §8: `databricks.yml`, targets (dev/staging/prod), `bundle validate/deploy/run`, `mode: development` prefixes resources and pauses schedules.
+
+#### Figure 2 — A Databricks notebook in action (animated)
+
+![Demo of Databricks notebook](https://assets.docs.databricks.com/_static/images/notebooks/notebook-demo.gif)
+
+*Source: [Databricks docs — notebooks](https://docs.databricks.com/aws/en/notebooks/)*
+
+**How to read it, step by step**
+
+1. **Cells** hold code (Python, SQL, Scala, R) or Markdown; each cell runs on the attached compute and shows its result below.
+2. **Language magic commands** (`%sql`, `%python`, `%md`, `%run`) let you mix languages in one notebook.
+3. **Results** render as tables with built-in charts and download options.
+4. The **compute selector** at the top shows what the notebook is attached to (serverless or a cluster).
+
+**What it means for you:** A notebook is your interactive workbench: explore data, build transformations, and later schedule the same notebook as a job task.
+
+**Exam angle:** Associate §1/§3: `%run` includes another notebook; `dbutils.widgets` parameterize notebooks for jobs; notebooks are versioned with Git folders.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -5876,6 +8809,28 @@ a notebook, push, open a PR on GitHub, merge, then **Pull** in the Git folder. S
 models that serve BI efficiently and consistently using materialized views and Unity Catalog metric
 views?"**
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Liquid clustering** | Delta's way of physically grouping rows with similar key values, adjustable at any time. | Lets queries skip files that can't match a filter — replaces partitioning and Z-ORDER for most tables. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Metric view** | A Unity Catalog object defining business metrics (measures and dimensions) once. | Consistent numbers across dashboards, Genie and SQL. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Genie** | Ask-in-plain-English interface that writes SQL against curated tables. | Self-service answers for non-SQL users. |
+| **Predictive optimization** | Databricks automatically running OPTIMIZE, VACUUM and statistics collection on Unity Catalog managed tables. | No maintenance jobs to schedule; tables stay fast and cheap. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+<!-- terms:end -->
+
 ### Why this section is shaped the way it is
 
 Modeling at Professional level joins **logical** design (grain, facts, dimensions, SCDs, governed
@@ -5893,6 +8848,45 @@ Docs: [`medallion-and-dimensional-modeling.md`](../../01-databricks-fundamentals
 [`table-layout-and-optimization.md`](../../01-databricks-fundamentals/delta-lake/table-layout-and-optimization.md) ·
 [`change-data-feed-and-uniform.md`](../../01-databricks-fundamentals/delta-lake/change-data-feed-and-uniform.md) ·
 foundation [`04-data-modeling.md`](../../00-foundations/04-data-modeling.md)
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Medallion architecture — bronze → silver → gold
+
+![Medallion architecture: bronze, silver, gold layers](https://docs.databricks.com/aws/en/assets/images/medallion-architecture-15e2d57ad70d28b1701dda4f7271d862.png)
+
+*Source: [Databricks docs — lakehouse/medallion](https://docs.databricks.com/aws/en/lakehouse/medallion)*
+
+**How to read it, step by step**
+
+1. **Left: sources** (batch files, streams, databases) land in **bronze**: raw data kept as-is, with ingestion metadata, full history.
+2. **Silver**: cleaned, de-duplicated, type-cast, joined and conformed — the trustworthy "single version of the facts".
+3. **Gold**: business-level aggregates and dimensional models built for a specific use (dashboards, ML features, reports).
+4. **Right: consumers** — BI/reporting, data science/ML, streaming analytics — mostly read gold (sometimes silver).
+
+**What it means for you:** Each layer raises quality one step and has one job. Because bronze keeps the raw data, you can always rebuild silver and gold when logic changes — no need to re-extract from the source.
+
+**Exam angle:** Associate §3 / Professional §9: where should de-duplication, type casting and joins happen? → **silver**. Aggregates for BI? → **gold**. Raw, append-only, replayable? → **bronze**.
+
+#### Figure 2 — Metric views — define a metric once, use it everywhere
+
+![Diagram showing that metric views are defined on source tables and consumed by many interfaces](https://docs.databricks.com/aws/en/assets/images/what-is-e47897bcd7c9a7a16b119c3b1857ee42.png)
+
+*Source: [Databricks docs — metric-views](https://docs.databricks.com/aws/en/metric-views/)*
+
+**How to read it, step by step**
+
+1. **Bottom:** source tables (facts and dimensions).
+2. **Middle:** a **metric view** (YAML definition in Unity Catalog) declares *dimensions* (things you group by) and *measures* (aggregations such as `SUM(revenue)`).
+3. **Top:** consumers — SQL (`MEASURE(revenue)`), AI/BI dashboards, Genie, external BI tools — all get the same number.
+
+**What it means for you:** Stops the "three dashboards, three definitions of revenue" problem. Measures are aggregated correctly at whatever grain the query asks for.
+
+**Exam angle:** Professional §9: semantic layer → **metric views**, queried with `MEASURE()`.
+<!-- visuals:end -->
 
 ### 9.1 — Scalable Delta/Iceberg layouts
 
@@ -5966,6 +8960,29 @@ Labs: [`labs.md`](domain-9-data-modeling/labs.md) · Practice: [`../practice-que
 > **Appears in:** [Associate](../data-engineer-associate/README.md) Sections 3.1, 3.6 (Gold layer objects: MVs, views, streaming tables, BI tables) · [Professional](README.md) Section **9** (9.1 layouts by grain/access/compaction; 9.2 dimensional models with MVs and UC metric views)
 > *Concepts first: [`../../00-foundations/04-data-modeling.md`](../../00-foundations/04-data-modeling.md).*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **Metric view** | A Unity Catalog object defining business metrics (measures and dimensions) once. | Consistent numbers across dashboards, Genie and SQL. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Lakehouse** | Data-lake storage + warehouse reliability (via Delta Lake) + one governance layer (Unity Catalog). | One copy of data serving BI, data engineering and AI together. |
+| **Ingestion** | Bringing data from a source (files, databases, apps, streams) into your platform. | The first step of every pipeline. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **Genie** | Ask-in-plain-English interface that writes SQL against curated tables. | Self-service answers for non-SQL users. |
+| **VARIANT** | A column type that stores semi-structured JSON efficiently. | Ingest JSON with changing shape without breaking the schema; query fields with `:` paths. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Auto Loader** | Databricks' incremental file ingester (`cloudFiles` source): finds and loads only new files from cloud storage. | Ingesting landing-zone files reliably at any scale, with schema inference and evolution. |
+| **Lakeflow Connect** | Managed connectors that ingest from SaaS apps (Salesforce, Workday…) and databases (SQL Server, Postgres…). | No-code/low-code ingestion with incremental loads handled for you. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+<!-- terms:end -->
+
 ### Definition
 
 The **medallion architecture** organises lakehouse data into layers of increasing quality:
@@ -6001,6 +9018,44 @@ flowchart LR
     Gold --> ML[ML features]
     Gold --> SH[Sharing]
 ```
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Metric views — define a metric once, use it everywhere
+
+![Diagram showing that metric views are defined on source tables and consumed by many interfaces](https://docs.databricks.com/aws/en/assets/images/what-is-e47897bcd7c9a7a16b119c3b1857ee42.png)
+
+*Source: [Databricks docs — metric-views](https://docs.databricks.com/aws/en/metric-views/)*
+
+**How to read it, step by step**
+
+1. **Bottom:** source tables (facts and dimensions).
+2. **Middle:** a **metric view** (YAML definition in Unity Catalog) declares *dimensions* (things you group by) and *measures* (aggregations such as `SUM(revenue)`).
+3. **Top:** consumers — SQL (`MEASURE(revenue)`), AI/BI dashboards, Genie, external BI tools — all get the same number.
+
+**What it means for you:** Stops the "three dashboards, three definitions of revenue" problem. Measures are aggregated correctly at whatever grain the query asks for.
+
+**Exam angle:** Professional §9: semantic layer → **metric views**, queried with `MEASURE()`.
+
+#### Figure 2 — Reference flow — BI and SQL analytics
+
+![BI and SQL analytics reference architecture for Databricks on AWS](https://docs.databricks.com/aws/en/assets/images/aws-ref-arch-bi-114ee3ddee9652bd81a1f858b753ca0d.png)
+
+*Source: [Databricks docs — lakehouse-architecture/reference#bi-and-sql-analytics](https://docs.databricks.com/aws/en/lakehouse-architecture/reference#bi-and-sql-analytics)*
+
+**How to read it, step by step**
+
+1. **Gold tables** (and metric views) in Unity Catalog are the input.
+2. **SQL warehouses** (compute built for SQL, ideally serverless) execute the queries, using Photon and caching.
+3. **Consumers:** Databricks **AI/BI dashboards**, **Genie** spaces, the **SQL editor**, and external BI tools such as Tableau, Power BI or Amazon QuickSight over JDBC/ODBC.
+
+**What it means for you:** Analysts never touch clusters — they point a SQL tool at a warehouse. Your gold layer design (clean names, aggregates, metric views) is what they experience.
+
+**Exam angle:** Associate §1.2: *"BI dashboards / ad-hoc SQL"* → **SQL warehouse** (serverless preferred), not an all-purpose cluster.
+<!-- visuals:end -->
 
 ### Key Concepts
 
@@ -6142,6 +9197,28 @@ Build bronze/silver/gold for `samples.tpch`, create a gold MV and a metric view,
 
 > **Appears in:** Foundation for [Associate](../data-engineer-associate/README.md) Section 3 (silver/gold modeling) and [Professional](README.md) Sections 1.7 (SCD Type 1/2) and 9 (dimensional models, metric views).
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **SCD Type 1 / Type 2** | Slowly changing dimension: Type 1 overwrites old values; Type 2 keeps history with start/end dates per version. | Type 1 for "current state"; Type 2 when you must know what a value was at a past time. |
+| **Metric view** | A Unity Catalog object defining business metrics (measures and dimensions) once. | Consistent numbers across dashboards, Genie and SQL. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Materialized view** | A table that stores the result of a query and is refreshed (incrementally when possible) as sources change. | Pre-computed joins/aggregates that stay correct, even after upstream updates or deletes. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **AUTO CDC / APPLY CHANGES** | Pipeline API that applies a CDC feed to a target table in the correct order (`SEQUENCE BY`). | Builds SCD Type 1 or Type 2 tables without hand-written MERGE logic. |
+| **CDC** | Change data capture — capturing inserts, updates and deletes from a source as a stream of change events. | Keeping a copy in sync without reloading everything. |
+| **Genie** | Ask-in-plain-English interface that writes SQL against curated tables. | Self-service answers for non-SQL users. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+<!-- terms:end -->
+
 ### Definition
 
 **Data modeling** is deciding how data is split into tables, what each row represents, how
@@ -6212,6 +9289,45 @@ erDiagram
    `SUM(amount) GROUP BY region, fiscal_quarter`.
 4. `DIM_CUSTOMER` carries `valid_from / valid_to / is_current` — it is an **SCD Type 2**
    dimension that keeps the history of each customer's changes (explained below).
+
+<!-- visuals:start -->
+### What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+#### Figure 1 — Medallion architecture — bronze → silver → gold
+
+![Medallion architecture: bronze, silver, gold layers](https://docs.databricks.com/aws/en/assets/images/medallion-architecture-15e2d57ad70d28b1701dda4f7271d862.png)
+
+*Source: [Databricks docs — lakehouse/medallion](https://docs.databricks.com/aws/en/lakehouse/medallion)*
+
+**How to read it, step by step**
+
+1. **Left: sources** (batch files, streams, databases) land in **bronze**: raw data kept as-is, with ingestion metadata, full history.
+2. **Silver**: cleaned, de-duplicated, type-cast, joined and conformed — the trustworthy "single version of the facts".
+3. **Gold**: business-level aggregates and dimensional models built for a specific use (dashboards, ML features, reports).
+4. **Right: consumers** — BI/reporting, data science/ML, streaming analytics — mostly read gold (sometimes silver).
+
+**What it means for you:** Each layer raises quality one step and has one job. Because bronze keeps the raw data, you can always rebuild silver and gold when logic changes — no need to re-extract from the source.
+
+**Exam angle:** Associate §3 / Professional §9: where should de-duplication, type casting and joins happen? → **silver**. Aggregates for BI? → **gold**. Raw, append-only, replayable? → **bronze**.
+
+#### Figure 2 — Metric views — define a metric once, use it everywhere
+
+![Diagram showing that metric views are defined on source tables and consumed by many interfaces](https://docs.databricks.com/aws/en/assets/images/what-is-e47897bcd7c9a7a16b119c3b1857ee42.png)
+
+*Source: [Databricks docs — metric-views](https://docs.databricks.com/aws/en/metric-views/)*
+
+**How to read it, step by step**
+
+1. **Bottom:** source tables (facts and dimensions).
+2. **Middle:** a **metric view** (YAML definition in Unity Catalog) declares *dimensions* (things you group by) and *measures* (aggregations such as `SUM(revenue)`).
+3. **Top:** consumers — SQL (`MEASURE(revenue)`), AI/BI dashboards, Genie, external BI tools — all get the same number.
+
+**What it means for you:** Stops the "three dashboards, three definitions of revenue" problem. Measures are aggregated correctly at whatever grain the query asks for.
+
+**Exam angle:** Professional §9: semantic layer → **metric views**, queried with `MEASURE()`.
+<!-- visuals:end -->
 
 ### Key Concepts
 

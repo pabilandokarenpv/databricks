@@ -2,6 +2,29 @@
 
 > **Appears in:** [Associate](../../certifications/data-engineer-associate/README.md) Sections 3.5 (tuning parameters, re-measure), 6.3 (skew/shuffle/spill from stage metrics), 6.5 (OOM) · [Professional](../../certifications/data-engineer-professional/README.md) Sections 5.3, 5.5 (query profile: skipping gaps, join strategies, shuffles), 8.1 (Spark UI, cluster logs, system tables, query profiles)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Spark UI** | The web pages showing what Spark did: jobs, stages, tasks, memory, shuffles. | Diagnosing slow or failing jobs (skew, spill, OOM). |
+| **Query profile** | A visual breakdown of how a SQL query ran: operators, time, rows, spill. | Finding why a SQL query is slow. |
+| **Skew** | When one key/partition has far more data than the others, so one task runs much longer. | Explains "99% done, one task still running". Fixed with AQE skew handling, salting or broadcasting. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Spill** | When data doesn't fit in memory and Spark writes it temporarily to disk. | A sign of too-large partitions or skew; slows queries down. |
+| **OOM** | Out of memory — a machine needed more RAM than it had and the process failed. | A common failure; fix by processing less data per machine, avoiding `collect()`, or bigger machines. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Worker / executor** | The "worker" machines/processes that actually process chunks of data in parallel. | More workers = more data processed at the same time. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+<!-- terms:end -->
+
 ## Definition
 
 Performance tuning is finding **where** a workload spends time (I/O, shuffle, compute, waiting)
@@ -25,6 +48,129 @@ flowchart LR
     R -->|"better?"| K[Keep & document]
     R -->|"worse/same"| U[Revert] --> D
 ```
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Opening the Spark UI from a Databricks compute resource
+
+![Spark UI](https://docs.databricks.com/aws/en/assets/images/spark-ui-1effb898029c011d46288302118e96ce.png)
+
+*Source: [Databricks docs — compute/troubleshooting/debugging-spark-ui](https://docs.databricks.com/aws/en/compute/troubleshooting/debugging-spark-ui)*
+
+**How to read it, step by step**
+
+1. Go to **Compute → your cluster → Spark UI** tab (for a job run, open the run → *Spark UI*).
+2. Tabs across the top: **Jobs, Stages, Storage, Environment, Executors, SQL/DataFrame, Structured Streaming**.
+3. Start at **Jobs/SQL** to find the slow query, then drill into its **stages** and **tasks**.
+
+**What it means for you:** The Spark UI is where you *see* what your code did: how many tasks ran, how long each took, how much data was shuffled or spilled.
+
+**Exam angle:** Associate §6 / Professional §4–5, §8: the Spark UI is available for classic compute; serverless shows query profiles instead.
+
+### Figure 2 — Spark UI — Stages tab
+
+![Spark UI stages tab](https://spark.apache.org/docs/latest/img/AllStagesPage.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. All stages grouped by status (active, pending, completed, failed, skipped).
+2. Columns for input, output, **shuffle read**, **shuffle write** — large values point to the costly stages.
+3. Click a stage to open its detail page with task-level metrics.
+4. The *Failure reason* column on failed stages often shows the root error (e.g. OOM, fetch failure).
+
+**What it means for you:** Sort by duration or shuffle read to find the costly stage; a *skipped* stage means its result was reused (cached or already shuffled) — good.
+
+**Exam angle:** Professional §5.
+
+### Figure 3 — Spark UI — stage detail and task metrics (finding skew and spill)
+
+![Spark UI stage detail](https://spark.apache.org/docs/latest/img/StagePage.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. **Summary metrics** table shows min / 25th / median / 75th / max for task duration, GC time, shuffle read size, **spill (memory/disk)**.
+2. If **max ≫ median** for duration or shuffle read → **data skew** (one key much bigger than others).
+3. Non-zero **spill** → partitions too big for memory.
+4. Task list at the bottom shows each task's executor, locality and errors.
+5. **Event timeline** (expand it) shows each task as a bar: one bar much longer than the rest is skew made visible.
+6. Compare **Shuffle Read Size / Records** min vs max — a max many times the median confirms the skewed key.
+
+**What it means for you:** This page is how you *prove* skew or spill instead of guessing. Skew → one task holds the job hostage; spill → partitions bigger than executor memory.
+
+**Exam angle:** Professional §5 (heavily tested): skew → AQE skew join / salting / broadcast; spill → more/larger memory, more partitions, fix skew.
+
+### Figure 4 — Spark UI — Storage tab (cached data)
+
+![Spark UI storage tab](https://spark.apache.org/docs/latest/img/webui-storage-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Lists persisted DataFrames/RDDs: storage level, fraction cached, size in memory and on disk.
+2. Click an entry to see each partition's size and which executor holds it.
+3. "Fraction cached" below 100% means not everything fit in memory.
+
+**What it means for you:** Check whether a `cache()` actually materialized (it only fills after an action) and how much memory it uses — and remember to `unpersist()` when done.
+
+**Exam angle:** Professional §5: cache only data reused many times; serverless doesn't support `cache()` on DataFrames the same way.
+
+### Figure 5 — Spark UI — Executors tab
+
+![Spark UI executors tab](https://spark.apache.org/docs/latest/img/webui-exe-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. One row per executor (and the driver): memory used, disk used, cores, active/failed tasks, **GC time**, shuffle totals.
+2. High GC time or failed tasks on one executor → memory pressure there.
+3. The **driver** row matters too: high memory there means results are being pulled back to the driver.
+4. Click *Thread dump* or *stderr/stdout* logs for a stuck or failing executor.
+
+**What it means for you:** Resource health at a glance: high GC time = memory pressure; failed tasks concentrated on one executor = bad node or skewed partitions landing there.
+
+**Exam angle:** Associate §6 / Professional §5: high GC → memory pressure.
+
+### Figure 6 — Spark UI — Environment tab
+
+![Spark UI environment tab](https://spark.apache.org/docs/latest/img/webui-env-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Shows runtime versions and every Spark property in effect.
+2. Sections: Runtime information, **Spark properties**, Hadoop properties, system properties, classpath.
+3. Search the page for the property you set (e.g. `spark.sql.shuffle.partitions`) to confirm its effective value.
+
+**What it means for you:** Verify a config actually applied — a common debugging step when a setting in code or cluster config seems to have no effect.
+
+**Exam angle:** Professional §8: debugging config issues.
+
+### Figure 7 — The query profile — operator-level details
+
+![Query profile details](https://docs.databricks.com/aws/en/assets/images/query-profile-details-432767aba97d9a4a5fb7d5d7c8a396f4.png)
+
+*Source: [Databricks docs — sql/user/queries/query-profile](https://docs.databricks.com/aws/en/sql/user/queries/query-profile)*
+
+**How to read it, step by step**
+
+1. **See query profile** opens a graph (tree) of **operators**: scans, filters, joins, aggregations, exchanges (shuffles).
+2. Each node shows **time spent, rows in/out, memory, spill**; the most expensive nodes are highlighted.
+3. Click a **scan** node to see files read vs pruned; click a **join** to see the strategy (broadcast vs shuffle hash/sort-merge).
+
+**What it means for you:** This is the SQL-warehouse equivalent of the Spark UI's SQL tab. Look for the fattest node: a full scan (add clustering / filters), a huge shuffle (skew or missing broadcast), or spill to disk (more memory / fix skew).
+
+**Exam angle:** Professional §4–5: identify **spill, skew, exploding joins, missing pruning** from the query profile.
+<!-- visuals:end -->
 
 ## Key Concepts
 

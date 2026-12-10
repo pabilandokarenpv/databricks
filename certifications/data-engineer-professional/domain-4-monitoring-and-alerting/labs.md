@@ -3,6 +3,20 @@
 System tables require an admin to enable schemas; Free Edition availability varies — if a query
 fails, study the query and expected output.
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **System tables** | Read-only tables in the `system` catalog with Databricks' own operational data: billing, audit, lineage, job runs, queries. | Cost analysis, monitoring and auditing with plain SQL. |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **CLI / SDK / REST API** | Ways to control Databricks from code: command line tool, language libraries, HTTP endpoints. | Automation and integration with other systems. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+<!-- terms:end -->
+
 ## Lab 4.1 — System tables
 
 ```sql
@@ -52,3 +66,43 @@ FROM event_log(TABLE(lab.pipe.silver_orders)) WHERE event_type = 'flow_progress'
 
 Run the Associate Section 4 job several times with intermittent failures; use **matrix view** to see
 failure patterns and **timeline** to find the critical path.
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Timeline view — when each task started and ended
+
+![Jobs timeline view](https://docs.databricks.com/aws/en/assets/images/jobs-timeline-view-1d4d752cd20e85134bd9b40e3235f8f7.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Horizontal bars per task on a time axis (a Gantt chart).
+2. Gaps reveal waiting (e.g. compute start-up); long bars reveal the critical path.
+3. Compare start times of tasks that depend on each other: a gap between a parent ending and a child starting is usually **compute start-up**.
+4. Overlapping bars show parallel tasks.
+
+**What it means for you:** Optimise the **critical path** (the longest chain of dependent tasks); speeding up a parallel task that is not on that path doesn't shorten the run. Shared job compute, pools or serverless remove start-up gaps.
+
+**Exam angle:** Professional §5: reduce wall-clock time — shared job compute/pools/serverless to cut start-up gaps.
+
+### Figure 2 — Runs list — 60 days of history
+
+![Runs list](https://docs.databricks.com/aws/en/assets/images/job-runs-list-7b350f76a76766c923946e10233cf42a.png)
+
+*Source: [Databricks docs — jobs/monitor](https://docs.databricks.com/aws/en/jobs/monitor)*
+
+**How to read it, step by step**
+
+1. Each row: start time, job, **trigger** (schedule, file arrival, manual, continuous), duration, status.
+2. Click a run to open its details and task outputs.
+3. Columns: start time, job/pipeline name, run ID, **trigger type**, duration, status, and who/what launched it.
+4. Filter by status = Failed to build a triage list; open a run to see the failing task's error and output.
+
+**What it means for you:** The UI keeps 60 days of run history. For longer-term analysis (SLA trends, average durations), query the `system.lakeflow.job_run_timeline` and `job_task_run_timeline` system tables.
+
+**Exam angle:** Professional §4: long-term run analytics → system tables.
+<!-- visuals:end -->

@@ -2,6 +2,29 @@
 
 > **Appears in:** [Associate](../../certifications/data-engineer-associate/README.md) Section 1.2 (characteristics, limitations, cost models; choose by workload), 6.5 (startup failures, OOM) · [Professional](../../certifications/data-engineer-professional/README.md) Section 1.10 (serverless, performance mode, high-memory, disabling retries), 5
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **All-purpose compute** | A cluster you create and keep running for interactive work; many people can attach notebooks to it. | Exploring and developing. Too expensive for scheduled production jobs. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Job compute** | A cluster created for one job run and destroyed when it ends. | Running scheduled production work at a lower price than all-purpose compute. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Pool** | A set of idle, pre-started machines kept ready. | Clusters that draw from a pool start much faster. |
+| **Photon** | Databricks' fast query engine written in C++ that runs SQL and DataFrame work. | Makes queries several times faster; usually lowers total cost even though its DBU rate is higher. |
+| **Access mode** | Cluster setting for who can use it and how it's secured: *Standard* (shared, multi-user) or *Dedicated* (one user/group). | Required for Unity Catalog security; decides which features and languages are allowed. |
+| **OOM** | Out of memory — a machine needed more RAM than it had and the process failed. | A common failure; fix by processing less data per machine, avoiding `collect()`, or bigger machines. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **DBU** | Databricks Unit — Databricks' billing unit of processing per hour; each compute type has its own DBU price. | Estimating and comparing cost: total cost = DBUs used × DBU price (+ the cloud VM cost on classic compute). |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+<!-- terms:end -->
+
 ## Definition
 
 **Compute** is the set of machines that execute your notebooks, jobs, pipelines, and SQL.
@@ -43,6 +66,64 @@ flowchart TD
     E -->|no| SN["Serverless notebooks"]
     E -->|yes| AP["Classic all-purpose cluster<br/>(+ auto-termination)"]
 ```
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Creating classic compute — the simple compute form
+
+![Simple compute form](https://docs.databricks.com/aws/en/assets/images/simple-form-ca9c44423abe9f43bc9df4c75d9cb7c9.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. **Name and policy** at the top: a *compute policy* is an admin template that limits what you can pick (instance types, max workers) — a cost-control tool.
+2. **Machine learning toggle / Databricks Runtime version:** the runtime is the bundle of Spark + Delta + libraries the machine boots with. Choose an **LTS** (long-term support) version for production.
+3. **Photon acceleration:** the vectorized C++ engine — faster SQL/DataFrame work, higher DBU rate.
+4. **Worker type & min/max workers (autoscaling):** how big each machine is and how many the cluster may grow/shrink between.
+5. **Single node** option: driver only, no workers — fine for small data and learning.
+6. **Terminate after N minutes of inactivity (auto-termination):** stops paying for idle machines.
+7. **Access mode** (in Advanced): *Standard* (shared, multiple users, Unity Catalog fine-grained security) vs *Dedicated* (single user/group).
+
+**What it means for you:** Every field here is a cost or capability lever. Most exam "why did my cluster cost so much / fail to start / not see Unity Catalog tables" answers live on this form: auto-termination, autoscaling limits, policy, access mode, runtime version.
+
+**Exam angle:** Associate §1.2, §6.5 / Professional §5: auto-termination for idle cost; job compute (not all-purpose) for scheduled jobs; access mode must be Standard or Dedicated for Unity Catalog; pools reduce start time.
+
+### Figure 2 — Setting Spark configuration properties on classic compute
+
+![Spark configuration](https://docs.databricks.com/aws/en/assets/images/spark-config-5b5ac01ba98ce183a659f35b2dbeee74.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. In **Advanced → Spark**, the *Spark config* box takes one `key value` pair per line (for example `spark.sql.shuffle.partitions 200`).
+2. These are applied when the cluster starts, for every notebook/job attached to it.
+3. The same properties can instead be set per session in code with `spark.conf.set(...)`.
+
+**What it means for you:** Cluster-level config is for settings that must be true for everyone using that compute; per-session config is for one notebook or job. Serverless compute only allows a small set of supported properties.
+
+**Exam angle:** Professional §5: tuning knobs such as shuffle partitions/AQE are set here or in code; on serverless many low-level configs are not settable.
+
+### Figure 3 — Setting environment variables on classic compute
+
+![Environment Variables field](https://docs.databricks.com/aws/en/assets/images/environment-variables-09dc86941d755fddfaf69f746f6dc5f7.png)
+
+*Source: [Databricks docs — compute/configure](https://docs.databricks.com/aws/en/compute/configure)*
+
+**How to read it, step by step**
+
+1. Also under **Advanced → Spark**, the *Environment variables* box takes `NAME=value` lines.
+2. Values can reference secrets with `{{secrets/scope/key}}` so credentials never appear in plain text.
+3. Init scripts and your code read them as normal OS environment variables.
+
+**What it means for you:** Use for configuration that tooling expects from the environment (e.g. a library's endpoint), and use secret references for anything sensitive.
+
+**Exam angle:** Professional §6: never hard-code credentials — reference **Databricks secrets**.
+<!-- visuals:end -->
 
 ## Key Concepts / Components
 

@@ -171,3 +171,61 @@ D) Liquid-cluster both tables on `session_id` (and filter/project early) so data
 Reference: [dataframe-api-and-spark-sql.md](../../../01-databricks-fundamentals/spark/dataframe-api-and-spark-sql.md) · [Section 3 guide](../domain-3-data-manipulation/README.md)
 
 ---
+
+<!-- visuals:start -->
+---
+
+## Visual review — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Watermark in update mode
+
+![Watermarking in update mode](https://spark.apache.org/docs/latest/img/structured-streaming-watermark-update-mode.png)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. **Watermark = max event time seen − threshold** (dashed line), recalculated each trigger.
+2. Late events *above* the watermark still update their window; events *below* it are dropped.
+3. In update mode, changed window counts are emitted each trigger.
+4. Example: threshold 10 min; max event time seen 12:21 → watermark 12:11; a late event at 12:04 for window 12:00–12:10 is dropped, one at 12:13 is accepted.
+
+**What it means for you:** The watermark trades completeness for bounded state/memory. In update mode results can be revised every trigger until the watermark passes the window.
+
+**Exam angle:** Professional §3: `withWatermark('event_time', '10 minutes')` bounds state for aggregations and stream-stream joins.
+
+### Figure 2 — Tumbling vs sliding vs session windows
+
+![Types of time windows](https://spark.apache.org/docs/latest/img/structured-streaming-time-window-types.jpg)
+
+*Source: [Apache Spark docs — apis-on-dataframes-and-datasets.html](https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html)*
+
+**How to read it, step by step**
+
+1. **Tumbling:** fixed size, no overlap (each event in exactly one window).
+2. **Sliding:** fixed size, overlapping (an event can be in several).
+3. **Session:** dynamic size — a window stays open while events keep arriving within a gap.
+
+**What it means for you:** Pick by question: hourly totals → tumbling; moving average → sliding; user visits → session.
+
+**Exam angle:** Professional §3: `window()` vs `session_window()`.
+<!-- visuals:end -->
+
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **VARIANT** | A column type that stores semi-structured JSON efficiently. | Ingest JSON with changing shape without breaking the schema; query fields with `:` paths. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+<!-- terms:end -->

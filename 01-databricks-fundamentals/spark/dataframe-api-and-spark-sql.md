@@ -2,6 +2,23 @@
 
 > **Appears in:** [Associate](../../certifications/data-engineer-associate/README.md) Sections 3.1–3.4 (clean bronze→silver, joins/unions, column/row manipulation, explode, dedupe, aggregations) · [Professional](../../certifications/data-engineer-professional/README.md) Section 3.1 (window functions, joins, aggregations at scale), 1.11 (`DataFrame.transform`)
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **JSON** | A text format of nested key-value data (`{"id": 1}`). | Common format for events and APIs — semi-structured data. |
+| **VARIANT** | A column type that stores semi-structured JSON efficiently. | Ingest JSON with changing shape without breaking the schema; query fields with `:` paths. |
+| **Skew** | When one key/partition has far more data than the others, so one task runs much longer. | Explains "99% done, one task still running". Fixed with AQE skew handling, salting or broadcasting. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+<!-- terms:end -->
+
 ## Definition
 
 A **DataFrame** is a distributed table with named, typed columns. You manipulate it with the
@@ -24,6 +41,44 @@ flowchart LR
     C4 --> C5["validate<br/>(filters / expectations)"]
     C5 --> S[(silver.orders)]
 ```
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Spark UI — SQL / DataFrame tab
+
+![Spark UI SQL tab](https://spark.apache.org/docs/latest/img/webui-sql-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Lists every SQL/DataFrame query with duration and the jobs it triggered.
+2. Each row: query description, submitted time, duration and the job IDs it ran.
+3. Click a query to open its **plan visualization** with per-operator metrics.
+
+**What it means for you:** Maps *your query* (rather than a job number) to its execution — the best entry point for DataFrame/SQL performance work.
+
+**Exam angle:** Professional §5.
+
+### Figure 2 — Spark UI — physical plan with per-operator metrics
+
+![Spark UI SQL plan visualization](https://spark.apache.org/docs/latest/img/webui-sql-dag.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Boxes are operators (Scan, Filter, Exchange = shuffle, SortMergeJoin/BroadcastHashJoin, HashAggregate).
+2. Each box shows rows output, time, data size, spill.
+3. **Exchange** nodes are shuffles; **BroadcastExchange** means a small table was sent to every executor.
+
+**What it means for you:** Read bottom-up: where do row counts explode (bad join) or stay high after a filter (no pruning)?
+
+**Exam angle:** Professional §5: identify join strategy and pushed-down filters from the plan (`EXPLAIN` gives the same in text).
+<!-- visuals:end -->
 
 ## Code You Should Recognize
 

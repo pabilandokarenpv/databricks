@@ -2,6 +2,25 @@
 
 Prereq: Section 2 labs (`lab.ingest.orders_al`). Setup: [`../../../labs/README.md`](../../../labs/README.md).
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Compute** | The computers (CPU + memory) Databricks rents for you to run code. "Compute" is the umbrella word for clusters, SQL warehouses and serverless. | Nothing runs without it: every notebook cell, job, pipeline and SQL query executes on some compute, and compute is what you pay for. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Query profile** | A visual breakdown of how a SQL query ran: operators, time, rows, spill. | Finding why a SQL query is slow. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **ETL / ELT** | Extract, Transform, Load — get data, clean/reshape it, store it (ELT = load first, transform inside the platform). | Turning raw data into usable tables. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Catalog** | First level of the three-level name `catalog.schema.table`; usually per environment or business unit. | Organizing and isolating data (e.g. `dev` vs `prod`). |
+| **Schema** | Two meanings: (1) the list of columns and their types; (2) in Unity Catalog, a container (database) of tables inside a catalog. | (1) Keeps data well-formed; (2) organizes and secures tables. |
+| **Dashboard** | Visual reports of charts built on queries (AI/BI dashboards). | Sharing insights with business users. |
+<!-- terms:end -->
+
 ## Lab 3.1 — Bronze → silver cleaning
 
 ```python
@@ -92,3 +111,41 @@ extra.write.mode("append").option("mergeSchema","true").saveAsTable("lab.ingest.
 
 **Self-check:** Which gold object would you use for a dashboard read 500 times/day? Why did the
 silver table drop some rows but keep rows with null country?
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Multiple expectations on one dataset
+
+![Pipeline with multiple expectations flow graph](https://docs.databricks.com/aws/en/assets/images/multiple-expectations-e760f5dee94c9619be11e355f3b3dc17.png)
+
+*Source: [Databricks docs — ldp/expectations](https://docs.databricks.com/aws/en/ldp/expectations)*
+
+**How to read it, step by step**
+
+1. A dataset can carry several expectations, each with its own action.
+2. In Python, `@dp.expect_all`, `@dp.expect_all_or_drop`, `@dp.expect_all_or_fail` take a dict of rules.
+3. Metrics are reported per expectation.
+
+**What it means for you:** Group related rules; quarantine pattern = one table keeps valid rows (`expect_all_or_drop`), another keeps the inverse for review.
+
+**Exam angle:** Professional §3: quarantine invalid records rather than silently dropping them when auditability matters.
+
+### Figure 2 — RESTORE output — what Delta reports after rolling back a table
+
+![Restore metrics example](https://docs.databricks.com/aws/en/assets/images/restore-metrics-9e4db0d85102a172c50c84a2cc605d87.png)
+
+*Source: [Databricks docs — delta/history](https://docs.databricks.com/aws/en/delta/history)*
+
+**How to read it, step by step**
+
+1. `RESTORE TABLE t TO VERSION AS OF n` (or `TIMESTAMP AS OF`) returns one row of metrics.
+2. Columns include **table size after restore**, **number of files after restore**, **files removed**, **files restored**, and their sizes.
+3. The restore itself is a **new commit** in the transaction log — history is not erased, so you can even undo the restore.
+
+**What it means for you:** RESTORE is a metadata operation: Delta re-points the table at the older set of data files. It only works if those files still exist — after VACUUM removes them, the old versions cannot be restored.
+
+**Exam angle:** Associate §3 / Professional §3: RESTORE creates a new version; **VACUUM** limits how far back time travel/restore can go (default retention 7 days).
+<!-- visuals:end -->

@@ -3,6 +3,29 @@
 > **Appears in:** [Associate](../../certifications/data-engineer-associate/README.md) Sections 3.5, 6.3 · [Professional](../../certifications/data-engineer-professional/README.md) Sections 5.5, 8.1
 > *Vendor-neutral concepts are in [`../../00-foundations/07-distributed-computing-and-spark.md`](../../00-foundations/07-distributed-computing-and-spark.md) — read that first; this page covers what's Databricks-specific.*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Driver** | The "manager" machine in a cluster: runs your program and splits the work into tasks. | Coordinates the workers. If you pull too much data back to it (e.g. `collect()`), it runs out of memory. |
+| **Worker / executor** | The "worker" machines/processes that actually process chunks of data in parallel. | More workers = more data processed at the same time. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **AQE** | Adaptive Query Execution — Spark re-plans a query while it runs, using real data sizes. | Automatically fixes skewed joins, merges tiny partitions and switches to broadcast joins. |
+| **Photon** | Databricks' fast query engine written in C++ that runs SQL and DataFrame work. | Makes queries several times faster; usually lowers total cost even though its DBU rate is higher. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Serverless** | Compute that Databricks owns, starts in seconds and manages for you — you never pick machine types. | Removes start-up waits and idle cost; you pay only while work runs. The default choice for jobs, pipelines and SQL. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **Data skipping** | Using min/max statistics per file to avoid reading files that can't contain matching rows. | Makes filtered queries read far less data. |
+| **Shuffle** | Moving data between machines over the network so rows with the same key end up together (needed for joins, GROUP BY). | Unavoidable for some operations, but the most expensive step — reducing shuffles speeds jobs up. |
+| **Broadcast join** | Sending a small table to every worker so a join needs no shuffle of the big table. | Makes joins of big-with-small tables much faster. |
+| **Skew** | When one key/partition has far more data than the others, so one task runs much longer. | Explains "99% done, one task still running". Fixed with AQE skew handling, salting or broadcasting. |
+| **SQL warehouse** | Compute built specifically for SQL queries and BI dashboards. | Serving analysts and BI tools fast and cheaply, with automatic scaling for many users. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+<!-- terms:end -->
+
 ## Definition
 
 On Databricks, every notebook, job, and pipeline runs on **Apache Spark** inside the Databricks
@@ -47,6 +70,63 @@ flowchart TB
    broadcast, split skewed partitions.
 5. **Photon** runs supported operators (scans, filters, joins, aggregations, writes) in
    vectorized native code; unsupported ones fall back to the JVM transparently.
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Spark UI — Jobs tab
+
+![Spark UI All Jobs page](https://spark.apache.org/docs/latest/img/AllJobsPage.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Each **job** corresponds to an *action* (`count`, `write`, `collect`).
+2. The event timeline shows executors added/removed and jobs over time; the table shows status, duration, stages and task progress.
+3. Click a job's description to open its detail page (stages, DAG).
+4. Failed jobs are listed separately with the failure reason.
+
+**What it means for you:** Start here to find which **action** was slow — each action (`count`, `write`, `display`) becomes one Spark job.
+
+**Exam angle:** Associate §6 / Professional §5: action → job → stages → tasks.
+
+### Figure 2 — Spark UI — a job's detail page
+
+![Spark UI job detail page](https://spark.apache.org/docs/latest/img/JobPage.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. Lists the job's **stages** (split at shuffle boundaries) with duration, input/output, shuffle read/write.
+2. The **DAG visualization** shows how stages connect.
+3. The **event timeline** shows when each stage ran and on which executors.
+4. Skipped stages mean Spark reused shuffle output or cached data.
+
+**What it means for you:** More stages = more shuffles; shuffles move data over the network and are the expensive part. A job with one enormous stage is usually where to look.
+
+**Exam angle:** Professional §5: reduce shuffles (broadcast joins, pre-partitioning, clustering).
+
+### Figure 3 — Spark UI — Executors tab
+
+![Spark UI executors tab](https://spark.apache.org/docs/latest/img/webui-exe-tab.png)
+
+*Source: [Apache Spark docs — web-ui.html](https://spark.apache.org/docs/latest/web-ui.html)*
+
+**How to read it, step by step**
+
+1. One row per executor (and the driver): memory used, disk used, cores, active/failed tasks, **GC time**, shuffle totals.
+2. High GC time or failed tasks on one executor → memory pressure there.
+3. The **driver** row matters too: high memory there means results are being pulled back to the driver.
+4. Click *Thread dump* or *stderr/stdout* logs for a stuck or failing executor.
+
+**What it means for you:** Resource health at a glance: high GC time = memory pressure; failed tasks concentrated on one executor = bad node or skewed partitions landing there.
+
+**Exam angle:** Associate §6 / Professional §5: high GC → memory pressure.
+<!-- visuals:end -->
 
 ## Key Concepts
 

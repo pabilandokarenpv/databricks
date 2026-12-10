@@ -2,6 +2,29 @@
 
 > **Appears in:** Foundation for [Associate](../certifications/data-engineer-associate/README.md) Sections 2–3 (PySpark code) and [Professional](../certifications/data-engineer-professional/README.md) Section 1 (project structure, dependencies, UDFs, tests).
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **Spark** | Apache Spark — the open-source engine that splits data processing across many machines. | The processing engine under Databricks notebooks, jobs and pipelines. |
+| **Job / task** | A job is a scheduled unit of work made of tasks (a notebook, SQL, pipeline, Python wheel…); in Spark, a "job" is the work triggered by one action and a "task" is one partition's work. | Structuring and automating work; tasks can depend on each other. |
+| **Cluster** | A group of virtual machines working together: one **driver** plus zero or more **workers**. | Splits big data work across many machines so it finishes faster than on one laptop. |
+| **Driver** | The "manager" machine in a cluster: runs your program and splits the work into tasks. | Coordinates the workers. If you pull too much data back to it (e.g. `collect()`), it runs out of memory. |
+| **CI/CD** | Continuous integration / continuous delivery — automatically testing and deploying code on every change. | Safe, repeatable releases from dev to prod. |
+| **Worker / executor** | The "worker" machines/processes that actually process chunks of data in parallel. | More workers = more data processed at the same time. |
+| **DataFrame** | A table-like object in code (rows and named columns) that Spark processes in parallel. | The main way to transform data in Python/Scala; same engine as SQL. |
+| **Partition (Spark)** | A chunk of data that one task processes. (Also: a folder-per-value layout of table files.) | Parallelism — more partitions means more tasks can run at once; too many tiny ones add overhead. |
+| **OOM** | Out of memory — a machine needed more RAM than it had and the process failed. | A common failure; fix by processing less data per machine, avoiding `collect()`, or bigger machines. |
+| **Declarative pipeline** | A pipeline where you declare *what* each table should contain; the engine figures out order, incremental processing and infrastructure. | Less code and fewer failure modes than hand-written Spark jobs. |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Declarative Automation Bundles (DABs)** | YAML project definitions (`databricks.yml`) for jobs, pipelines and code, deployed with the Databricks CLI (formerly Databricks Asset Bundles). | Infrastructure-as-code for Databricks: deploy the same project to dev, staging and prod. |
+| **Photon** | Databricks' fast query engine written in C++ that runs SQL and DataFrame work. | Makes queries several times faster; usually lowers total cost even though its DBU rate is higher. |
+| **Lazy evaluation / action** | Spark only builds a plan for transformations; real work happens when an *action* (`count`, `write`, `collect`) asks for a result. | Lets Spark optimize the whole plan before running it. |
+| **Notebook** | An interactive document of code cells and results (Python, SQL, Scala, R, Markdown). | Exploring data, building transformations, and running them as job tasks. |
+<!-- terms:end -->
+
 ## Definition
 
 Python is the general-purpose language most data engineers use alongside SQL. On Databricks you
@@ -45,6 +68,46 @@ flowchart LR
    executors, each processing one partition in parallel.
 3. `collect()` / `toPandas()` bring **all** rows back to the driver — on big data this causes
    driver **out-of-memory** errors (an Associate Section 6 troubleshooting topic).
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — A Databricks notebook in action (animated)
+
+![Demo of Databricks notebook](https://assets.docs.databricks.com/_static/images/notebooks/notebook-demo.gif)
+
+*Source: [Databricks docs — notebooks](https://docs.databricks.com/aws/en/notebooks/)*
+
+**How to read it, step by step**
+
+1. **Cells** hold code (Python, SQL, Scala, R) or Markdown; each cell runs on the attached compute and shows its result below.
+2. **Language magic commands** (`%sql`, `%python`, `%md`, `%run`) let you mix languages in one notebook.
+3. **Results** render as tables with built-in charts and download options.
+4. The **compute selector** at the top shows what the notebook is attached to (serverless or a cluster).
+
+**What it means for you:** A notebook is your interactive workbench: explore data, build transformations, and later schedule the same notebook as a job task.
+
+**Exam angle:** Associate §1/§3: `%run` includes another notebook; `dbutils.widgets` parameterize notebooks for jobs; notebooks are versioned with Git folders.
+
+### Figure 2 — Spark cluster anatomy — driver, cluster manager, executors
+
+![Spark cluster overview: driver, cluster manager, worker nodes with executors](https://spark.apache.org/docs/latest/img/cluster-overview.png)
+
+*Source: [Apache Spark docs — cluster-overview.html](https://spark.apache.org/docs/latest/cluster-overview.html)*
+
+**How to read it, step by step**
+
+1. **Driver program** (left) runs your code and holds the SparkContext/SparkSession; it plans the work.
+2. **Cluster manager** (middle) hands out machines — on Databricks this is managed for you.
+3. **Worker nodes** (right) run **executors**: processes that execute **tasks** and cache data.
+4. Arrows: the driver sends tasks to executors and collects results.
+
+**What it means for you:** One machine (driver) thinks; many machines (executors) work in parallel. Bringing too much data back to the driver (`collect()`) is a classic out-of-memory cause.
+
+**Exam angle:** Associate §6 / Professional §5: driver OOM ← `collect()`/huge broadcast; executor OOM/spill ← skew or too-large partitions.
+<!-- visuals:end -->
 
 ## Key Concepts
 

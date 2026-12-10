@@ -3,6 +3,29 @@
 > **Appears in:** [Professional](../../certifications/data-engineer-professional/README.md) Sections **6.3** (hashing, tokenization, suppression, generalization), **6.4** (compliant batch & streaming pipelines that detect and mask PII), **6.5** (purging strategies for retention/deletion e.g. GDPR erasure using Delta Lake and UC) · [Associate](../../certifications/data-engineer-associate/README.md) Section 7 (context)
 > *Concepts first: [`../../00-foundations/09-data-quality-governance-security.md`](../../00-foundations/09-data-quality-governance-security.md).*
 
+<!-- terms:start -->
+> **New words on this page — in plain English.** Skim this first; every technical word used below is explained here as *what it is* and *what it's for*. The full list is in the [glossary](../../glossary/README.md).
+
+| Term | What it is (plain English) | What it's for |
+|---|---|---|
+| **PII** | Personally identifiable information (names, emails, IDs). | Must be protected and deletable on request (GDPR/CCPA). |
+| **Pipeline** | A chain of steps that moves and transforms data from sources to final tables. In Databricks also a specific object (Lakeflow Spark Declarative Pipeline). | Automating data flow reliably and repeatably. |
+| **Structured Streaming** | Spark's engine for processing data continuously as it arrives, treating a stream as an ever-growing table. | Low-latency and incremental processing with the same DataFrame/SQL code as batch. |
+| **Delta Lake** | An open table format: Parquet data files + a transaction log (`_delta_log`). | Gives files database-like behaviour: ACID transactions, UPDATE/MERGE/DELETE, time travel, schema enforcement. |
+| **Unity Catalog** | Databricks' central catalog and security layer for all data and AI assets. | One place for permissions, auditing, lineage and discovery across every workspace. |
+| **ABAC** | Attribute-based access control — policies driven by tags (e.g. any column tagged `pii`). | Secure many tables at once by tagging instead of writing per-table rules. |
+| **Change Data Feed (CDF)** | A Delta feature that records row-level inserts, updates and deletes for each table version. | Lets downstream jobs process only what changed instead of the whole table. |
+| **Medallion architecture** | Organizing tables in layers: bronze (raw), silver (cleaned/joined), gold (business-ready aggregates). | Clear quality stages; easy to reprocess from raw; each layer has a clear owner and purpose. |
+| **Databricks SQL** | Databricks' data-warehouse experience: SQL editor, warehouses, dashboards, alerts. | Analytics and BI directly on lakehouse tables. |
+| **Secret** | A securely stored value (password, token) read in code with `dbutils.secrets.get`. | Keeps credentials out of code and logs. |
+| **Row filter / column mask** | Functions attached to a table that hide rows or mask column values depending on who is querying. | Fine-grained security (e.g. each region sees only its rows; only HR sees salaries). |
+| **UDF** | User-defined function — your own function callable in SQL or DataFrames. | Custom logic Spark doesn't have built in (prefer built-ins when possible — they're faster). |
+| **AI Functions** | SQL functions that call large language models (e.g. `ai_query`, `ai_classify`, `ai_summarize`). | Enriching text data inside pipelines and queries. |
+| **Expectation** | A data-quality rule on a pipeline dataset (e.g. `id IS NOT NULL`) with an action: warn, drop row, or fail. | Catching bad data automatically and measuring quality every run. |
+| **Streaming table** | A Delta table fed by a stream; each run processes only new input rows. | Incremental ingestion (append-only or CDC) with exactly-once guarantees. |
+| **Micro-batch / trigger** | A stream is processed in small batches; the *trigger* decides when each batch runs (e.g. every minute, or `availableNow` = everything now then stop). In Jobs, a trigger is what starts a run (schedule, file arrival). | Controls latency vs cost. |
+<!-- terms:end -->
+
 ## Definition
 
 Privacy engineering on Databricks combines **transformations** that de-identify data (hash, token,
@@ -29,6 +52,115 @@ flowchart LR
     ABAC["UC ABAC: mask columns tagged pii<br/>except pii_readers"] -.-> BR & SV
     ER["Erasure request"] --> DEL["DELETE in bronze/silver/gold + vault<br/>→ REORG PURGE (DVs) → VACUUM"]
 ```
+
+<!-- visuals:start -->
+## What it looks like in Databricks — official images
+
+> Official images from the Databricks documentation (and the Apache Spark/Parquet docs where noted), each followed by a step-by-step reading and what it means for the exam. The Mermaid diagrams elsewhere on this page are this repo's own drawings.
+
+### Figure 1 — Blueprint — deleting a person's records across bronze/silver/gold
+
+![How to delete records across a medallion architecture](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-blueprint-a8da55507f99ccdab28552fc3f6ed641.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. **Find:** identify every table containing the user's data (use lineage and tags such as `pii`).
+2. **Delete at the source layer** (`DELETE FROM bronze WHERE user_id = …`).
+3. **Propagate:** downstream tables must also lose the rows — materialized views recompute; streaming tables need special handling.
+4. **Purge physically:** Delta deletes are logical until **VACUUM** removes the old data files (and deletion vectors are purged with `REORG … APPLY (PURGE)`).
+
+**What it means for you:** A right-to-be-forgotten request is only complete when the bytes are gone from storage — not merely hidden from the latest version via time travel.
+
+**Exam angle:** Professional §6: DELETE + **VACUUM** (respect retention) to physically remove data; consider shorter retention for PII tables.
+
+### Figure 2 — Deletions flow through materialized views automatically
+
+![Automatically handle deletions in materialized views](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-materialized-views-49ef8d8558e80e352f01c13905c91cd1.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Delete rows in the source table.
+2. On the next refresh the **materialized view** recomputes (incrementally or fully) and the rows disappear — no change to its definition.
+3. No `skipChangeCommits`, no manual delete in the MV — the refresh handles it.
+4. If the MV can be refreshed incrementally, only affected groups are recomputed; otherwise it fully recomputes.
+
+**What it means for you:** MVs always reflect the current state of their sources, so upstream deletes flow through automatically — the easy case in a privacy deletion.
+
+**Exam angle:** Professional §6: MVs handle upstream deletes; streaming tables do not.
+
+### Figure 3 — Why streaming tables need extra care
+
+![Handle deletions in streaming tables](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-streaming-652c414cbfbbd63f66d68232609ef50d.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. A streaming table processes each source row **once** and appends; a later delete in the source is a *change*, not a new row.
+2. A plain streaming read fails on non-append changes in its source.
+3. The streaming read sees a commit that *removed* rows; by default it raises an error because it can't express a delete as an append.
+4. You must choose: ignore those commits (`skipChangeCommits`) and delete downstream yourself, or full refresh.
+
+**What it means for you:** Streaming tables assume append-only sources; deletes and updates break that assumption, so privacy deletions need a deliberate strategy.
+
+**Exam angle:** Professional §2–3, §6: source has updates/deletes → `skipChangeCommits` or read the change data feed.
+
+### Figure 4 — Recommended: delete in source and target, read with skipChangeCommits
+
+![Record deletion method that uses skipChangeCommits](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-streaming-update-76972933f9b61e77e8c1ce96c8974caf.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Delete the user's rows from the **source** table and from the **streaming target** table directly.
+2. Set `skipChangeCommits = true` on the streaming read so the stream ignores commits that only update/delete existing rows.
+3. Order matters: delete downstream copies too, otherwise the target still holds the person's data.
+4. After deleting, run **VACUUM** on each table so the old data files containing the rows are physically removed.
+
+**What it means for you:** The stream keeps running uninterrupted; deletes are applied explicitly on both sides — the recommended approach when you can't afford to reprocess everything.
+
+**Exam angle:** Professional §6: **skipChangeCommits** ignores non-append commits in a streaming source.
+
+### Figure 5 — Alternative: delete in source and fully refresh the streaming table
+
+![Record deletion method that performs a full refresh on the streaming table](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-streaming-full-refresh-c9fea88bb8b364a2894e0241c2af1ca1.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Delete from the source, then **full refresh** the streaming table — it reprocesses all source data from scratch.
+2. A full refresh truncates the streaming table and resets its checkpoint, then reads the entire source again.
+3. Because the source no longer contains the deleted rows, the rebuilt table doesn't either.
+4. Downstream tables then need refreshing too.
+
+**What it means for you:** Simple, but expensive for large tables and impossible if the source doesn't keep all history (e.g. Kafka retention has expired) — that's why the docs prefer `skipChangeCommits`.
+
+**Exam angle:** Professional §6: full refresh only when reprocessing is affordable and the source is complete.
+
+### Figure 6 — End-to-end example — e-commerce medallion with a deletion request
+
+![Example of deleting user records for an e-commerce company](https://docs.databricks.com/aws/en/assets/images/gdpr-get-started-example-85cf67f13fc0daf9181dc38bc59080ab.png)
+
+*Source: [Databricks docs — security/privacy/gdpr-delta](https://docs.databricks.com/aws/en/security/privacy/gdpr-delta)*
+
+**How to read it, step by step**
+
+1. Bronze: raw orders/users; silver: cleaned users and orders; gold: aggregates.
+2. The request flows: delete user in bronze/silver → refresh gold MVs → VACUUM.
+3. Find the customer's rows via the `customer_id` key in every layer (lineage helps find all tables).
+4. Delete in bronze and silver; streaming tables use `skipChangeCommits`; gold MVs refresh automatically.
+5. Finally VACUUM to physically remove the files.
+
+**What it means for you:** Shows the blueprint applied to a realistic set of tables — exactly the shape of a Professional scenario question.
+
+**Exam angle:** Professional §6: recognise each step in a scenario question.
+<!-- visuals:end -->
 
 ## Key Concepts
 
