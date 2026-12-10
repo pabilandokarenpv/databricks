@@ -88,7 +88,7 @@ sequenceDiagram
     participant FS as Storage
     Req->>Eng: id = C42 (and its pseudonym key)
     Eng->>T: DELETE FROM each table WHERE customer_id/customer_key = ... (also vault)
-    Note over T: Rows logically removed in new version;<br/>old versions + DVs still contain data
+    Note over T: Rows logically removed in new version<br/>old versions + DVs still contain data
     Eng->>T: REORG TABLE ... APPLY (PURGE)  (if deletion vectors enabled)
     Eng->>FS: VACUUM (after retention period, e.g. 7 days)
     Note over FS: Unreferenced files with C42 physically deleted

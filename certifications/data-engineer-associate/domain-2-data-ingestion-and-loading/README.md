@@ -48,7 +48,7 @@ flowchart LR
         L["Local file"] -->|Upload UI / volume| B
         F["Cloud files"] -->|Auto Loader / COPY INTO| I
         F -->|Auto Loader continuous| S
-        DB[("Database")] -->|Managed connector (CDC)| I
+        DB[("Database")] -->|"Managed connector (CDC)"| I
         SA["SaaS"] -->|Managed connector| I
         K[["Kafka/Kinesis"]] -->|Structured Streaming| S
     end

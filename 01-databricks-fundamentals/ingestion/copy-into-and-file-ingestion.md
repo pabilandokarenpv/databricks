@@ -28,7 +28,7 @@ sequenceDiagram
     participant P as /Volumes/.../landing/
     J->>C: run (day 1)
     C->>P: list files a.csv, b.csv
-    C->>T: load a, b; record them in table's load metadata
+    C->>T: load a, b, record them in table load metadata
     J->>C: run (day 2)
     C->>P: list a, b, c
     C->>T: load only c (a, b already loaded)

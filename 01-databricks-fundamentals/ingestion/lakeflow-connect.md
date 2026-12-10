@@ -64,11 +64,11 @@ sequenceDiagram
     participant STG as Staging (UC volume)
     participant PL as Ingestion pipeline (serverless)
     participant T as Target streaming tables (SCD1/SCD2)
-    Note over DB: Prereqs: SQL Server CDC or change tracking enabled;<br/>MySQL binlog (ROW format); Postgres logical replication slot + publication
+    Note over DB: Prereqs: SQL Server CDC or change tracking enabled<br/>MySQL binlog (ROW format), Postgres logical replication slot + publication
     GW->>DB: initial snapshot + continuous change capture
     GW->>STG: write change batches
     PL->>STG: read staged changes on schedule
-    PL->>T: apply changes (upsert/delete; optional SCD Type 2 history)
+    PL->>T: apply changes (upsert/delete, optional SCD Type 2 history)
 ```
 
 Key setup points:
